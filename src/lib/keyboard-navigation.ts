@@ -1848,7 +1848,7 @@ function moveFocusInPage(dir: Dir, wrap: boolean, fromPhone: boolean, cacheGeome
     const near = left && layer ? nearestOnScreen(layer, left) : null;
     if (near) {
       SFX.navigate(dir, getSoundType(near));
-      focusElement(near, "nearest");
+      focusTarget(near, "nearest");
       return;
     }
     // Prefer page primary CTA over DOM-order (avoids sidebar collapse).
@@ -1878,7 +1878,7 @@ function moveFocusInPage(dir: Dir, wrap: boolean, fromPhone: boolean, cacheGeome
     const inside = findBest(active, all, dir);
     if (inside) {
       SFX.navigate(dir, getSoundType(inside));
-      focusElement(inside, scroll);
+      focusTarget(inside, scroll);
       return;
     }
     const src = getRect(active);
@@ -2014,7 +2014,7 @@ function moveFocusInPage(dir: Dir, wrap: boolean, fromPhone: boolean, cacheGeome
 
   if (floating) {
     SFX.navigate(dir, getSoundType(floating));
-    focusElement(floating, "none");
+    focusTarget(floating, "none");
     return;
   }
 
