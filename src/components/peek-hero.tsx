@@ -1,3 +1,4 @@
+import { TitleLogo } from "@/components/title-logo";
 import { Play } from "@/components/icons/play-filled";
 import { useEffect, useRef, useState } from "react";
 import { ImdbIcon } from "@/components/icons/imdb-icon";
@@ -11,7 +12,9 @@ import { useTitleLogo } from "@/lib/title-logo";
 import { smartPlayEpisode } from "@/lib/smart-play";
 import { useView } from "@/lib/view";
 import { useHeroContext } from "@/lib/context-menu";
-import { observe, usePageVisible } from "@/lib/visibility";
+import { keysAreIn } from "@/lib/keyboard-navigation/geometry";
+import { usePageInSight } from "@/lib/page-in-sight";
+import { observe } from "@/lib/visibility";
 
 const ROTATE_MS = 9500;
 const EASE = "cubic-bezier(0.32, 0.72, 0.24, 1)";
@@ -27,7 +30,7 @@ export function PeekHero({ slides }: { slides: Meta[] }) {
   const [dragging, setDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const [inViewport, setInViewport] = useState(true);
-  const pageVisible = usePageVisible();
+  const pageInSight = usePageInSight();
   const ref = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const startX = useRef(0);
@@ -44,10 +47,12 @@ export function PeekHero({ slides }: { slides: Meta[] }) {
   }, []);
 
   useEffect(() => {
-    if (paused || dragging || !inViewport || !pageVisible || slides.length < 2) return;
-    const id = setInterval(() => setActive((a) => (a + 1) % slides.length), ROTATE_MS);
+    if (paused || dragging || !inViewport || !pageInSight || slides.length < 2) return;
+    const id = setInterval(() => {
+      if (!keysAreIn(ref.current)) setActive((a) => (a + 1) % slides.length);
+    }, ROTATE_MS);
     return () => clearInterval(id);
-  }, [paused, dragging, inViewport, pageVisible, slides.length]);
+  }, [paused, dragging, inViewport, pageInSight, slides.length]);
 
   useEffect(() => {
     if (active >= slides.length) setActive(0);
@@ -152,6 +157,7 @@ export function PeekHero({ slides }: { slides: Meta[] }) {
           );
         })}
       </div>
+      {slides.length === 0 && <div className="box-content h-1.5 pt-1" />}
       {slides.length > 1 && (
         <div className="flex justify-center gap-2 pt-1">
           {slides.map((_, i) => (
@@ -159,7 +165,7 @@ export function PeekHero({ slides }: { slides: Meta[] }) {
               key={i}
               onClick={() => setActive(i)}
               aria-label={t("Slide {n}", { n: i + 1 })}
-              className={`h-1.5 rounded-full transition-all duration-500 ${
+              className={`relative h-1.5 rounded-full transition-all duration-500 before:absolute before:-inset-x-1 before:-inset-y-2.5 ${
                 i === active ? "w-8 bg-ink" : "w-1.5 bg-ink-muted/55 hover:bg-ink-muted"
               }`}
             />
@@ -202,8 +208,6 @@ function PeekSlide({
   const [logoState, setLogo] = useState<string | undefined>(meta.logo);
   const pinnedLogo = useTitleLogo(meta.id);
   const logo = pinnedLogo ?? logoState;
-  const [logoLoaded, setLogoLoaded] = useState(false);
-  const [failedLogo, setFailedLogo] = useState<string>();
   const bg = upsizeTmdb(meta.background || meta.poster);
   const onContextMenu = useHeroContext(meta, bg);
 
@@ -261,18 +265,15 @@ function PeekSlide({
       {active && <MetaAwardsCorner meta={meta} imdbId={resolvedImdb} />}
       <div data-peek-copy className="absolute inset-x-0 bottom-0 flex flex-col gap-3.5 px-9 pb-9">
         <div data-harbor-hero-title className="flex min-h-[80px] items-end">
-          {logo && logo !== failedLogo ? (
-            <img
+          {logo ? (
+            <TitleLogo
+              keep={meta.id}
               src={logo}
-              onError={() => setFailedLogo(logo)}
               alt={meta.name}
               decoding="async"
-              onLoad={() => setLogoLoaded(true)}
               className="max-h-[80px] w-auto max-w-[360px] object-contain object-left rtl:object-right drop-shadow-[0_4px_18px_rgba(0,0,0,0.55)]"
-              style={{
-                opacity: logoLoaded ? 1 : 0,
-                transition: "opacity 320ms ease-out",
-              }}
+              fade="320ms ease-out"
+              onDark
             />
           ) : (
             <h3 className="font-display text-[40px] font-medium leading-[0.95] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
@@ -282,7 +283,7 @@ function PeekSlide({
         </div>
         {/* Neighbours keep the room, so a title does not jump when its slide takes the middle. */}
         <div className={active ? "contents" : "invisible contents"}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] uppercase tracking-[0.18em] text-white/70">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] uppercase tracking-[0.18em] text-white/90">
             {meta.releaseInfo && <span>{meta.releaseInfo}</span>}
             {imdbRating && (
               <span className="flex items-center gap-1.5 normal-case tracking-normal">

@@ -21,6 +21,7 @@ import { ResizableSubtitlePanel } from "./subtitle-menu/resizable-panel";
 import { useSubtitleContext } from "./subtitle-menu/subtitle-context-store";
 import type { SubtitleMenuProps } from "./subtitle-menu/types";
 import { buildOverlayState } from "./subtitle-menu/utils";
+import { PlayerMenuKeys } from "./menu-keys";
 import { Tooltip } from "./transport/tooltip";
 import { withHotkey } from "./transport/hotkey-label";
 import { watchMenuDismiss } from "@/lib/player/overlay-dismiss";
@@ -218,6 +219,7 @@ export function SubtitleMenu(props: Props) {
       </Tooltip>
       {open && (forceInline || !useOverlay) && (
         <ResizableSubtitlePanel className="player-subtitle-panel fixed end-14 bottom-[150px] animate-menu-pop">
+          <PlayerMenuKeys onClose={() => setOpen(false)} />
           <MenuBody
             {...props}
             resumeId={isMobilePhoneLayout() ? lastSubtitle.current : undefined}

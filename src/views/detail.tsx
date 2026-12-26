@@ -56,7 +56,7 @@ import { registerSeasonPosters } from "@/lib/season-poster-registry";
 import { useMetadataSourceValues } from "@/hooks/use-metadata-source-values";
 import { useEpisodeSource } from "@/hooks/use-episode-source";
 import { useMdblistScores } from "@/lib/providers/mdblist";
-import { lastPlayedEpisode, readResumeEntry, saveResumeMs } from "@/lib/resume";
+import { adoptRemoteResume, lastPlayedEpisode, readResumeEntry } from "@/lib/resume";
 import { isCwDismissed } from "@/lib/cw-dismiss";
 import { advancePastFinished } from "@/lib/detail-resume-advance";
 import { localCwEntry, localCwVersion, subscribeLocalCw } from "@/lib/local-cw";
@@ -76,15 +76,8 @@ import { useAuth } from "@/lib/auth";
 import { useSettings } from "@/lib/settings";
 import { useContentDrag } from "@/lib/window-drag";
 import { useContextTarget } from "@/lib/context-menu";
-import {
-  CLOUD_OK,
-  cloudWriteId,
-  episodeFromVideoId,
-  libraryGetOne,
-  type LibraryItem,
-} from "@/lib/stremio";
+import { CLOUD_OK, episodeFromVideoId, libraryGetOne, type LibraryItem } from "@/lib/stremio";
 import { decodeWatchedEpisodes, stremioMovieWatched } from "@/lib/stremio-watched";
-import { setEpisodesWatchedStremio } from "@/lib/stremio-watched-sync";
 import { mergeAnimeDetailExtras } from "@/lib/providers/anime-detail-extras";
 import { useHideAnimeMetas } from "@/lib/anime-hide";
 import {
@@ -166,9 +159,11 @@ import { MediaGallery } from "./detail/media-gallery";
 import { isTvBuild } from "@/lib/platform";
 import { useTitleBackdrop } from "@/lib/title-backdrop";
 import { anilistAnimeEntry } from "@/lib/anilist/entry";
+import { htmlToText } from "@/lib/html-text";
 import { useTitleLogo } from "@/lib/title-logo";
 import { useStableAsset, toHiResBackdrop } from "@/lib/use-stable-asset";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
+import { useStateOf } from "@/lib/use-state-of";
 import type { DetailSection } from "./detail/content-rails";
 import { DetailLayoutEditor } from "./detail/layout-editor";
 import { EpisodeDownloadButton } from "./detail/episode-download-button";
@@ -192,7 +187,7 @@ function animeAwardLookupName(
 import { Pill } from "./detail/pill";
 import { Credit } from "./detail/credit";
 import { TitlePlate } from "./detail/title-plate";
-import { PlayModeHint } from "./detail/play-mode-hint";
+import { PlayModeHint, PlayModeTip } from "./detail/play-mode-hint";
 import { usePlayOnTrigger } from "@/components/play-on-trigger";
 import { UpcomingCta } from "./detail/upcoming-cta";
 import { MovieReleaseCountdowns } from "./detail/movie-release-countdowns";
@@ -206,6 +201,7 @@ import {
 import { UiIcon } from "@/components/ui-icon";
 import { HeroActionOverflow, useHeroActionOverflow } from "./detail/hero-action-overflow";
 import { useTvdbCastFallback } from "./detail/use-tvdb-cast-fallback";
+import { HeroPillRow } from "./detail/hero-pill-row";
 import { HeroRatings } from "./detail/hero-ratings";
 import { TrailerOverlay } from "./detail/trailer-overlay";
 import { DetailHeroTrailer } from "./detail/detail-hero-trailer";
@@ -217,6 +213,7 @@ import { notifyTrackerStatusChanged } from "@/lib/tracker-status-events";
 import { SeriesEpisodes } from "./detail/series-episodes";
 import { nextEpisodeAfter } from "@/lib/series-episodes";
 import { CinemetaEpisodes } from "./detail/cinemeta-episodes";
+import { startsInTheMiddle } from "./detail/left-in-the-middle";
 import { AnimeEpisodes } from "./detail/anime-episodes";
 import { animeSeasonKey } from "./detail/anime-episodes/anime-season-key";
 import { EpisodeHeatmap, type EpisodeHeatmapEpisodeInfo } from "./detail/episode-heatmap";
@@ -430,8 +427,7 @@ function DetailContent({
   const [cinemetaFull, setCinemetaFull] = useState<Meta | null>(
     !settings.addonOnlyMetadata && meta.videos?.length ? meta : null,
   );
-  const [libraryItem, setLibraryItem] = useState<LibraryItem | null>(null);
-  const [stremioWatched, setStremioWatched] = useState<Set<string>>(new Set());
+  const { authKey } = useAuth();
   const [profileTick, setProfileTick] = useState(0);
   useEffect(() => {
     const onProfile = () => setProfileTick((t) => t + 1);
@@ -456,12 +452,14 @@ function DetailContent({
       window.removeEventListener("harbor:continue-watching-updated", onWatchedUpdated);
     };
   }, []);
-  const [nuvioEpisodeProgress, setNuvioEpisodeProgress] = useState<{
+  const viewer = `${profileTick} ${authKey} ${meta.id}`;
+  const [libraryItem, setLibraryItem] = useStateOf<LibraryItem | null>(viewer, null);
+  const [stremioWatched, setStremioWatched] = useStateOf<Set<string>>(viewer, new Set());
+  const [nuvioEpisodeProgress, setNuvioEpisodeProgress] = useStateOf<{
     season: number;
     episode: number;
     t: number;
-  } | null>(null);
-  const { authKey } = useAuth();
+  } | null>(viewer, null);
   const sourceText = useMetadataSourceValues({ authKey, meta, detail, settings });
   const episodeSource = useEpisodeSource({ authKey, meta, detail, settings });
   const [loading, setLoading] = useState(true);
@@ -1118,16 +1116,7 @@ function DetailContent({
     prioritizeMetadataAddons,
   ]);
 
-  const prevDetailMetaIdRef = useRef<string>(meta.id);
   useEffect(() => {
-    const metaChanged = prevDetailMetaIdRef.current !== meta.id;
-    prevDetailMetaIdRef.current = meta.id;
-
-    if (metaChanged) {
-      setLibraryItem(null);
-      setStremioWatched(new Set());
-      setNuvioEpisodeProgress(null);
-    }
     noteLocalImdbId(meta.id, detail?.imdbId);
     const isNuvioActiveMode =
       (settings.accountProvider === "nuvio" || isNuvioProviderActive()) && isNuvioSignedIn();
@@ -1290,34 +1279,14 @@ function DetailContent({
               // source timestamp so an import never lifts a dismissal by itself.
               if (offsetMs > 0) {
                 if (latest.season != null && latest.episode != null) {
-                  saveResumeMs(
-                    meta.id,
-                    offsetMs,
-                    latest.season,
-                    latest.episode,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                    rowT,
-                  );
+                  adoptRemoteResume(meta.id, offsetMs, rowT ?? 0, latest.season, latest.episode);
                   setNuvioEpisodeProgress({
                     season: latest.season,
                     episode: latest.episode,
                     t: rowT ?? Date.now(),
                   });
                 } else {
-                  saveResumeMs(
-                    meta.id,
-                    offsetMs,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                    rowT,
-                  );
+                  adoptRemoteResume(meta.id, offsetMs, rowT ?? 0);
                 }
               }
             }
@@ -1391,19 +1360,7 @@ function DetailContent({
     if (!Number.isFinite(stremioT)) return;
     if (isCwDismissed(libraryItem)) return;
     if (libraryItem.type === "movie") {
-      const local = readResumeEntry(meta.id);
-      if (!local || stremioT > local.t) {
-        saveResumeMs(
-          meta.id,
-          st.timeOffset,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          stremioT,
-        );
+      if (adoptRemoteResume(meta.id, st.timeOffset, stremioT)) {
         if (import.meta.env.DEV)
           console.info(
             `[stremio-resume] movie ${meta.id}: synced ${st.timeOffset}ms from Stremio (mtime=${libraryItem._mtime})`,
@@ -1415,19 +1372,7 @@ function DetailContent({
     const season = st.season ?? se?.season;
     const episode = st.episode ?? se?.episode;
     if (!isAnime && libraryItem.type === "series" && season && episode) {
-      const local = readResumeEntry(meta.id, season, episode);
-      if (!local || stremioT > local.t) {
-        saveResumeMs(
-          meta.id,
-          st.timeOffset,
-          season,
-          episode,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          stremioT,
-        );
+      if (adoptRemoteResume(meta.id, st.timeOffset, stremioT, season, episode)) {
         if (import.meta.env.DEV)
           console.info(
             `[stremio-resume] series ${meta.id} S${season}E${episode}: synced ${st.timeOffset}ms from Stremio (mtime=${libraryItem._mtime})`,
@@ -1668,9 +1613,8 @@ function DetailContent({
         setAnimeCatalog({
           id: meta.id,
           description: entry.description
-            ?.replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ")
-            .trim(),
+            ? htmlToText(entry.description).replace(/\s+/g, " ")
+            : undefined,
           background: entry.bannerImage ?? undefined,
         });
       })
@@ -2264,10 +2208,6 @@ function DetailContent({
   };
 
   const localCwVer = useSyncExternalStore(subscribeLocalCw, localCwVersion, localCwVersion);
-  const prevSeriesWatchedVerRef = useRef(seriesWatchedVer);
-  const stremioVideosRef = useRef<{ imdb: string; videos: NonNullable<Meta["videos"]> } | null>(
-    null,
-  );
   useEffect(() => {
     if (!isNuvio) return;
     void reconcileNuvioWatched(undefined, { force: true });
@@ -2283,59 +2223,6 @@ function DetailContent({
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [isNuvio, profileTick]);
-
-  useEffect(() => {
-    if (seriesWatchedVer === prevSeriesWatchedVerRef.current) return;
-    if (isNuvio) return;
-    if (!authKey || !isSeries || idAnime || meta.type === "anime") return;
-    const imdb = meta.id.startsWith("tt")
-      ? meta.id
-      : detail?.imdbId?.startsWith("tt")
-        ? detail.imdbId
-        : null;
-    const cid = cloudWriteId(meta.id, detail?.imdbId ?? null, !!detail?.imdbId);
-    if (!cid) return;
-    let cancelled = false;
-    void (async () => {
-      let videos = cinemetaFull?.videos;
-      const aligned = imdb ? (videos?.[0]?.id?.startsWith(imdb) ?? false) : true;
-      if (imdb && !aligned) {
-        if (stremioVideosRef.current?.imdb === imdb) {
-          videos = stremioVideosRef.current.videos;
-        } else {
-          const full = await fetchCinemetaMeta(narrowMediaType(meta.type), imdb).catch(() => null);
-          if (full?.videos?.length) {
-            videos = full.videos;
-            stremioVideosRef.current = { imdb, videos: full.videos };
-          }
-        }
-      }
-      if (cancelled || !videos || videos.length === 0) return;
-      const { watched: localWatched, unwatched: localUnwatched } = manualEpisodeKeys(meta.id);
-      const ok = await setEpisodesWatchedStremio(
-        authKey,
-        playMeta,
-        cid,
-        videos,
-        localWatched,
-        localUnwatched,
-      );
-      if (ok && !cancelled) prevSeriesWatchedVerRef.current = seriesWatchedVer;
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    seriesWatchedVer,
-    authKey,
-    isSeries,
-    isAnime,
-    cinemetaFull?.videos,
-    detail?.imdbId,
-    meta.id,
-    settings.accountProvider,
-  ]);
 
   const upcoming = !loading && isTitleUpcoming(detail, meta);
   const currentFranchiseId = animeCanonicalId ?? meta.id;
@@ -2838,7 +2725,9 @@ function DetailContent({
               lastPlay.season,
             e: animeResumeTarget?.imdbEpisode ?? lastPlay.episode,
           })
-        : t("Play");
+        : !isSeries && startsInTheMiddle(readResumeEntry(meta.id), settings)
+          ? t("Resume")
+          : t("Play");
 
   const isDroppableSeries =
     !liveContext &&
@@ -2955,43 +2844,6 @@ function DetailContent({
           </HoverTooltip>
         );
       })}
-      <HeroRatings
-        rating={rating}
-        isAnime={isAnime}
-        scores={scores}
-        mdblist={mdblist}
-        imdbId={detail?.imdbId ?? (meta.id.startsWith("tt") ? meta.id : null)}
-        mediaType={meta.type === "movie" ? "movie" : "show"}
-        ratingChain={ratingChain}
-        ratingSource={primaryRating.source}
-        animeImdbRating={harborImdbRating}
-        onOpenUrl={openUrl}
-      />
-      {runtime && (
-        <HoverTooltip
-          label={t("Average time")}
-          align="center"
-          disabled={detail?.kind === "movie" || (!isSeries && !isAnime)}
-          className="shrink-0"
-        >
-          <Pill
-            onClick={() => {
-              if (isSeries) {
-                document
-                  .querySelector("[data-episodes], [data-anime-episodes]")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                return;
-              }
-              const minutes = parseInt(String(runtime), 10);
-              if (Number.isFinite(minutes)) {
-                openFilter({ kind: "runtime", mediaType: "movie", value: minutes });
-              }
-            }}
-          >
-            {runtime}
-          </Pill>
-        </HoverTooltip>
-      )}
       {meta.addonOrigin ? (
         <span className="flex items-center gap-2 rounded-full bg-canvas/80 py-1 ps-1.5 pe-3 text-[12.5px] font-medium text-ink-muted">
           {meta.addonOrigin.logo ? (
@@ -3034,6 +2886,50 @@ function DetailContent({
           })}
         </div>
       )}
+    </>
+  );
+  // What comes last stands last: the length and the ratings are looked up after the page is there,
+  // and before the genres they pushed them aside while one was reading.
+  const lateHeroPills = (
+    <>
+      {runtime && (
+        <HoverTooltip
+          label={t("Average time")}
+          align="center"
+          disabled={detail?.kind === "movie" || (!isSeries && !isAnime)}
+          className="shrink-0"
+        >
+          <Pill
+            onClick={() => {
+              if (isSeries) {
+                document
+                  .querySelector("[data-episodes], [data-anime-episodes]")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                return;
+              }
+              const minutes = parseInt(String(runtime), 10);
+              if (Number.isFinite(minutes)) {
+                openFilter({ kind: "runtime", mediaType: "movie", value: minutes });
+              }
+            }}
+          >
+            {runtime}
+          </Pill>
+        </HoverTooltip>
+      )}
+      {!runtime && loading && <span aria-hidden className="w-[63px]" />}
+      <HeroRatings
+        rating={rating}
+        isAnime={isAnime}
+        scores={scores}
+        mdblist={mdblist}
+        imdbId={detail?.imdbId ?? (meta.id.startsWith("tt") ? meta.id : null)}
+        mediaType={meta.type === "movie" ? "movie" : "show"}
+        ratingChain={ratingChain}
+        ratingSource={primaryRating.source}
+        animeImdbRating={harborImdbRating}
+        onOpenUrl={openUrl}
+      />
       {heroAccolades}
     </>
   );
@@ -3144,27 +3040,22 @@ function DetailContent({
               {awardsInDescription ? (
                 <div className="mt-6 flex flex-wrap items-center gap-3 text-[13px] font-medium text-ink-muted">
                   {heroPills}
+                  {lateHeroPills}
                 </div>
               ) : (
-                <div className="relative mt-6">
-                  <div
-                    data-detail-pills
-                    className={`flex flex-wrap items-center gap-3 text-[13px] font-medium text-ink-muted ${
-                      heroAwardsCorner || mangaAwardCorner ? "pe-[240px]" : "max-w-3xl"
-                    }`}
-                  >
-                    {heroPills}
-                  </div>
-                  {(heroAwardsCorner || mangaAwardCorner) && (
-                    <div
-                      data-detail-awards
-                      className="absolute end-0 bottom-0 flex translate-y-4 flex-col items-end gap-1.5"
-                    >
-                      {mangaAwardCorner}
-                      {heroAwardsCorner}
-                    </div>
-                  )}
-                </div>
+                <HeroPillRow
+                  late={lateHeroPills}
+                  awards={
+                    (heroAwardsCorner || mangaAwardCorner) && (
+                      <>
+                        {mangaAwardCorner}
+                        {heroAwardsCorner}
+                      </>
+                    )
+                  }
+                >
+                  {heroPills}
+                </HeroPillRow>
               )}
               <MovieReleaseCountdowns detail={detail} />
               <div
@@ -3457,6 +3348,7 @@ function DetailContent({
                   />
                 )}
               </div>
+              {!upcoming && <PlayModeTip />}
             </div>
           </div>
         </div>
@@ -3498,6 +3390,7 @@ function DetailContent({
             <FadeInUp>
               <AnimeEpisodes
                 meta={playMeta}
+                pageActive={active}
                 episodes={animeEpisodes}
                 franchise={franchise}
                 currentId={currentFranchiseId}
@@ -3554,6 +3447,7 @@ function DetailContent({
           <FadeInUp>
             <SeriesEpisodes
               meta={playMeta}
+              pageActive={active}
               tvId={episodeListTvId}
               imdbId={episodeListImdbId}
               seasons={episodeSeasons}
@@ -3596,6 +3490,8 @@ function DetailContent({
             <FadeInUp>
               <CinemetaEpisodes
                 meta={playMeta}
+                pageActive={active}
+                runtime={runtime}
                 tmdbTvId={
                   detail?.tmdbTvId ??
                   (detail?.kind === "tv" && detail.id > 0 ? detail.id : undefined)
@@ -3690,7 +3586,7 @@ function DetailContent({
               key: "cast",
               label: t("Cast"),
               minHeight: 240,
-              node: <DetailCastRail cast={detailCast} />,
+              node: <DetailCastRail cast={detailCast} scrollKey={`meta:${meta.id}:cast`} />,
             });
           }
           if (capstanMeta && capstanMeta.cast.length > 0 && detailCast.length === 0) {
@@ -3698,7 +3594,12 @@ function DetailContent({
               key: "cast",
               label: t("Cast"),
               minHeight: 240,
-              node: <DetailProviderCastRail cast={capstanMeta.cast} />,
+              node: (
+                <DetailProviderCastRail
+                  cast={capstanMeta.cast}
+                  scrollKey={`meta:${meta.id}:cast`}
+                />
+              ),
             });
           }
           if (isAnime && animeCharacters.length > 0) {
@@ -3706,7 +3607,12 @@ function DetailContent({
               key: "animeCharacters",
               label: t("Characters"),
               minHeight: 240,
-              node: <DetailCharacterRail characters={animeCharacters} />,
+              node: (
+                <DetailCharacterRail
+                  characters={animeCharacters}
+                  scrollKey={`meta:${meta.id}:characters`}
+                />
+              ),
             });
           }
 
@@ -3737,6 +3643,7 @@ function DetailContent({
               node: (
                 <DetailRecommendationRail
                   title={t("More Like This")}
+                  scrollKey={`meta:${meta.id}:more`}
                   items={reasonedRecommendations}
                   reasons={graphReasons}
                 />
@@ -3754,6 +3661,7 @@ function DetailContent({
               node: (
                 <DetailRecommendationRail
                   title={t("More Like This")}
+                  scrollKey={`meta:${meta.id}:more`}
                   items={capstanMeta.recommendations}
                 />
               ),
@@ -3766,6 +3674,7 @@ function DetailContent({
               node: (
                 <DetailRecommendationRail
                   title={t("You Might Also Like")}
+                  scrollKey={`meta:${meta.id}:similar`}
                   items={reasonedSimilar}
                   reasons={graphReasons}
                 />

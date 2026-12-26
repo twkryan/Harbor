@@ -51,17 +51,12 @@ export function watchEscape(close: () => void): () => void {
   };
 }
 
-/** Closes a player menu on Escape and on a press outside it. */
+/** Closes a player menu on a press outside it. Escape and Back are the part of `PlayerMenuKeys`. */
 export function watchMenuDismiss(
   wrap: { current: HTMLElement | null },
   close: () => void,
 ): () => void {
-  const stopEscape = watchEscape(close);
-  const stopOutside = watchOutsideMouseDown((e) => {
+  return watchOutsideMouseDown((e) => {
     if (!wrap.current?.contains(e.target as Node)) close();
   });
-  return () => {
-    stopEscape();
-    stopOutside();
-  };
 }

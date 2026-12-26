@@ -1,15 +1,17 @@
-import { useT } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop } from "@/components/back-to-top";
 import { CatalogRows, type CatalogRow } from "@/components/catalog/catalog-rows";
 import { CatalogCustomizeBar } from "@/components/catalog/customize-bar";
 import { ScrollRootContext } from "@/components/row";
+import { NothingCame } from "@/components/nothing-came";
 import { TmdbNudge } from "@/components/nudge";
 import { topMovies, type Meta } from "@/lib/cinemeta";
+import { useT } from "@/lib/i18n";
+import { addonOnlyMetadata } from "@/lib/metadata-policy";
 import { recentlyPlayed } from "@/lib/playback-history";
 import { listPager } from "@/lib/list-pager";
 import { hasPageRowChanges, resetPageRows, usePageRows } from "@/lib/page-rows";
-import { useSettings } from "@/lib/settings";
+import { useTmdbPageSettings } from "@/lib/tmdb-page-settings";
 import { useScrollMemory } from "@/lib/view";
 import { KidsDoodles } from "./kids/kids-doodles";
 import { dropUnreleased, dropUnsafeCinemetaKids, dropUnsafeGenres } from "./kids/kids-filter";
@@ -30,10 +32,13 @@ type KidsRow = {
 };
 
 export function Kids({ active = true }: { active?: boolean }) {
-  const { settings } = useSettings();
+  const settings = useTmdbPageSettings();
+  const t = useT();
   const pageRows = usePageRows("kids");
   const [hero, setHero] = useState<Meta[]>([]);
   const [rows, setRows] = useState<KidsRow[]>([]);
+  const [asked, setAsked] = useState<"waiting" | "came" | "failed">("waiting");
+  const [attempt, setAttempt] = useState(0);
   const [playOpen, setPlayOpen] = useState(false);
   const rowsRef = useRef<KidsRow[]>([]);
   const loadingRef = useRef<Set<string>>(new Set());
@@ -55,6 +60,11 @@ export function Kids({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
+    setAsked("waiting");
+    const done = (...lists: Meta[][]) => {
+      const nothing = lists.every((list) => list.length === 0);
+      setAsked(nothing && !addonOnlyMetadata() ? "failed" : "came");
+    };
     (async () => {
       const seen = recentlyPlayed();
       if (settings.tmdbKey) {
@@ -76,6 +86,7 @@ export function Kids({ active = true }: { active?: boolean }) {
             fetcher: spec.fetcher,
           }))
           .filter((r) => r.metas.length > 0);
+        done(heroPool, ...firstPages);
         setRows(built);
       } else {
         const [animation, family] = await Promise.all(
@@ -87,6 +98,7 @@ export function Kids({ active = true }: { active?: boolean }) {
           ),
         );
         if (cancelled) return;
+        done(animation, family);
         setHero(animation.filter((m) => m.background).slice(0, 5));
         setRows(
           [
@@ -104,7 +116,7 @@ export function Kids({ active = true }: { active?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [settings.tmdbKey]);
+  }, [settings.tmdbKey, attempt]);
 
   const loadMore = useCallback((rowKey: string) => {
     if (loadingRef.current.has(rowKey)) return;
@@ -112,7 +124,7 @@ export function Kids({ active = true }: { active?: boolean }) {
     if (!row || !row.fetcher || !row.hasMore || row.metas.length >= MAX_PER_ROW) return;
     loadingRef.current.add(rowKey);
     const next = row.page + 1;
-    row
+    return row
       .fetcher(next)
       .then((more) => {
         setRows((rs) =>
@@ -175,7 +187,14 @@ export function Kids({ active = true }: { active?: boolean }) {
       className="relative h-full overflow-y-auto bg-canvas"
     >
       <ScrollRootContext.Provider value={scrollRef}>
-        <KidsHero featured={hero} />
+        <KidsHero featured={hero} loading={asked === "waiting"}>
+          {asked === "failed" && (
+            <NothingCame
+              title={t("Couldn't load movies")}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          )}
+        </KidsHero>
         <div className="relative z-10 -mt-[14vh] flex w-full flex-col gap-6 px-12 pb-32 pt-3">
           <div aria-hidden className="kids-page-glow pointer-events-none absolute inset-0 -z-10" />
           <KidsDoodles />

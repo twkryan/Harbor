@@ -20,6 +20,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { TvMenuKeys } from "@/components/tv-modal-close";
+import { isAndroid } from "@/lib/platform";
+import { pickBookFolder, forgetBookFolder } from "@/lib/ebook/book-folder";
 import { allowFsPaths } from "@/lib/fs-scope";
 import "./ebook-sources-panel.css";
 import { createPortal } from "react-dom";
@@ -438,7 +441,15 @@ function SourceRow({ source }: { source: EBookSource }) {
             aria-label={t("Remove {name}", { name: source.name })}
             onClick={() => {
               setRemoving(true);
-              window.setTimeout(() => removeEBookSource(source.id), 240);
+              window.setTimeout(() => {
+                removeEBookSource(source.id);
+                if (
+                  source.kind === "local" &&
+                  source.location.startsWith("content://") &&
+                  !listEBookSources().some((s) => s.location === source.location)
+                )
+                  void forgetBookFolder(source.location).catch(() => {});
+              }, 240);
             }}
             className="ebook-source-icon-button hover:text-danger"
           >
@@ -458,9 +469,14 @@ function LocalFolderTutorial({ onClose, onChoose }: { onClose: () => void; onCho
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("Add a local folder")}
+        data-tv-focus-scope
         className="animate-modal-in flex w-full max-w-md flex-col gap-5 rounded-2xl border border-edge bg-surface p-6 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
+        <TvMenuKeys onClose={onClose} />
         <div className="flex items-start justify-between gap-4">
           <h2 className="font-display text-[21px] font-medium tracking-tight text-ink">
             {t("Add a local folder")}
@@ -497,6 +513,7 @@ function LocalFolderTutorial({ onClose, onChoose }: { onClose: () => void; onCho
           </span>
         </div>
         <button
+          data-tv-initial-focus
           type="button"
           onClick={() => {
             onClose();
@@ -543,6 +560,19 @@ function LocalFolder() {
   const [tutorial, setTutorial] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choose = async () => {
+    setError(null);
+    if (isAndroid()) {
+      try {
+        const { uri, name } = await pickBookFolder();
+        if (uri && !addEBookFolder(uri, name)) {
+          void forgetBookFolder(uri).catch(() => {});
+          setError(t("Could not add that folder"));
+        }
+      } catch {
+        setError(t("Could not add that folder"));
+      }
+      return;
+    }
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const path = await open({

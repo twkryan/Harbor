@@ -2,6 +2,7 @@ import { ListPlus, RotateCcw, Plus, SlidersHorizontal } from "lucide-react";
 import { PencilOutlineIcon } from "@/components/icons/pencil-outline";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { useSectionBack } from "@/lib/section-back";
 import type { HomeRowCustomization } from "@/lib/home-customization";
 
 const pillClass =
@@ -53,6 +54,15 @@ export function CustomizeBar({
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [optMenuOpen]);
+
+  useSectionBack(
+    () => {
+      setListMenuOpen(false);
+      setOptMenuOpen(false);
+    },
+    listMenuOpen || optMenuOpen,
+    true,
+  );
 
   const hasChanges =
     customization.order.length > 0 ||
@@ -154,6 +164,8 @@ export function CustomizeBar({
 function OptionToggle({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
     <button
+      role="switch"
+      aria-checked={on}
       onClick={onClick}
       className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-md px-2.5 text-start text-[12.5px] font-medium text-ink-muted transition-colors hover:bg-elevated hover:text-ink"
     >

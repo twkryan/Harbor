@@ -1,3 +1,4 @@
+import { TitleLogo } from "@/components/title-logo";
 import { PlayedLastBadge } from "./played-last-badge";
 import { Check, Download, Zap } from "lucide-react";
 import { Flag } from "@/components/flag";
@@ -125,11 +126,13 @@ export function PrimaryCard({
                 aria-hidden
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/75 via-black/30 to-transparent"
               />
-              <img
+              <TitleLogo
+                keep={meta.id}
                 src={meta.logo}
                 alt={meta.name}
-                className="pointer-events-none absolute bottom-3 start-3.5 max-h-[26%] max-w-[58%] object-contain opacity-70 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)]"
+                className="pointer-events-none absolute bottom-3 start-3.5 max-h-[26%] max-w-[58%] object-contain object-left rtl:object-right opacity-70 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)]"
                 draggable={false}
+                onDark
               />
             </>
           )}
@@ -159,25 +162,25 @@ export function PrimaryCard({
                 ))}
                 {dubSub && <DubSubPill kind={dubSub} size="md" />}
                 {knownLanguages.length > 6 && (
-                  <span className="text-[13px] font-semibold tracking-[0.04em] text-ink-subtle">
+                  <span className="text-[13px] font-semibold tracking-[0.04em] text-ink-muted">
                     {t("+{n} more", { n: knownLanguages.length - 6 })}
                   </span>
                 )}
               </div>
             ) : (
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-edge-soft/70 bg-canvas/60 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-edge-soft/70 bg-canvas/60 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
                 {t("Audio not labeled")}
               </span>
             )}
             {titleConfirmation && (
-              <p className="text-[12px] font-bold uppercase tracking-[0.28em] text-ink-subtle">
+              <p className="text-[12px] font-bold uppercase tracking-[0.28em] text-ink-muted">
                 {titleConfirmation}
               </p>
             )}
             <HostMatchChip match={match} long />
             <p className="break-all font-mono text-[15.5px] leading-relaxed text-ink">{title}</p>
             {fname && fname !== title && (
-              <p className="break-all font-mono text-[12.5px] leading-relaxed text-ink-subtle/80">
+              <p className="break-all font-mono text-[12.5px] leading-relaxed text-ink-muted">
                 {fname}
               </p>
             )}
@@ -228,7 +231,7 @@ export function PrimaryCard({
                     {t("Queued on {provider}", { provider: queueTarget?.name ?? t("debrid") })}
                   </span>
                 ) : debrids.length > 0 && !stream.url ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium tracking-[0.04em] text-ink-subtle">
+                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium tracking-[0.04em] text-ink-muted">
                     <Download size={12} strokeWidth={2.2} />
                     {t("Not cached yet")}
                   </span>

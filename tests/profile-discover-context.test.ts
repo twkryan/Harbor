@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
+import { NoSizes, titleLogoParts } from "./helpers/title-logo.ts";
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as ReactDom from "react-dom";
@@ -10,11 +11,15 @@ import ts from "typescript";
 import * as contextMenu from "../src/lib/context-menu.tsx";
 import { dispatchKeyboardContextMenu } from "../src/lib/context-content.ts";
 import { pickTmdbTitle, tmdbEnglishTitle } from "../src/lib/providers/tmdb/tmdb-title-fallback.ts";
+import * as chosenParts from "../src/lib/chosen.ts";
+
+Object.assign(globalThis, { ResizeObserver: NoSizes });
 
 function componentLoader(extra: Record<string, unknown> = {}) {
   const wrap = ({ children }: { children?: React.ReactNode }) =>
     React.createElement("div", null, children);
   const deps: Record<string, unknown> = {
+    ...titleLogoParts(),
     "@/components/dropdown": { Dropdown: () => null },
     "@/lib/social/profile-rating-engagement": {
       loadProfileRatingEngagement: async () => new Map(),
@@ -24,7 +29,12 @@ function componentLoader(extra: Record<string, unknown> = {}) {
     "react-dom": ReactDom,
     "lucide-react": lucide,
     "@/lib/context-menu": contextMenu,
-    "@/lib/i18n": { useT: () => (key: string) => key },
+    "@/lib/chosen": chosenParts,
+    "@/lib/i18n": {
+      useT: () => (key: string) => key,
+      useUiLanguage: () => "en",
+      isRtl: () => false,
+    },
     "@/components/poster": {
       Poster: ({ src }: { src?: string }) => React.createElement("img", { src, alt: "Poster" }),
     },
@@ -387,8 +397,9 @@ test("Discover observes the live banner after loading and releases it when the f
   try {
     const observed = new Set<Element>();
     const load = componentLoader({
+      "@/lib/keyboard-navigation/geometry": { keysAreIn: () => false },
+      "@/lib/page-in-sight": { usePageInSight: () => true },
       "@/lib/visibility": {
-        usePageVisible: () => true,
         observe: (el: Element) => {
           observed.add(el);
           return () => observed.delete(el);

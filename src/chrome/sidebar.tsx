@@ -1,4 +1,4 @@
-import { useContextMenuActions } from "@/lib/context-menu";
+import { useContextMenu, useContextMenuActions } from "@/lib/context-menu";
 import { ChevronDown, ChevronUp, Lock } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { HarborMark } from "@/components/icons/harbor-mark";
@@ -12,11 +12,16 @@ import { useActiveKid } from "@/lib/profiles";
 import { useView, type View } from "@/lib/view";
 import { KidsSidebarDoodles } from "./kids-sidebar-doodles";
 import { CollapseToggle } from "@/chrome/sidebar/collapse-toggle";
+import { useSidebarRoom } from "@/chrome/sidebar/use-sidebar-room";
 import { SidebarBigPictureEntry } from "@/chrome/sidebar/big-picture-entry";
 import type { NavItemId } from "@/chrome/nav-items";
 import { NavHiddenTray, NavEditableItem, useNavDrag } from "@/chrome/nav-edit";
 import { useNavEditMode } from "@/chrome/nav-edit-mode";
 import { useSidebarNavigation } from "./context-page-navigation";
+import { useHybridTitleBar } from "./use-hybrid-title-bar";
+import { menuKindStarts } from "@/themes/harbor/menu-kinds";
+import { useMenuHello } from "@/themes/harbor/use-menu-hello";
+import { useMenuPlate } from "@/themes/harbor/use-menu-plate";
 
 export function Sidebar({ parked = false }: { parked?: boolean }) {
   const editing = useNavEditMode();
@@ -28,9 +33,22 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
   const [pendingPinView, setPendingPinView] = useState<View | null>(null);
 
   const { mark: customMark, wordmark: customWordmark } = useHarborLogo();
-  const collapsed = settings.sidebarCollapsed;
+  const { room, harborMenu } = useSidebarRoom();
+  const collapsed = room === "strip";
+  const aside = useRef<HTMLElement>(null);
+  useMenuHello(aside, harborMenu && room === "none");
+  const { entries, customization } = useSidebarNavigation();
+  // Harbor's menu keeps Settings in reach at the bottom, unless the user put it somewhere else.
+  const last = entries.at(-1);
+  const footerPlace = harborMenu && last?.item.id === "settings" ? last : null;
+  // A right-click menu opened from a place lies outside the panel; the panel stays while it is up.
+  const { state: contextMenu } = useContextMenu();
+  const held = contextMenu?.phase === "open" && contextMenu.target.kind === "nav";
   const retainLabels = (settings.theme.preset as string) === "elegantfin" && !kid;
-  const hybridBar =
+  const underTitleBar = useHybridTitleBar();
+  // The mixed title bar has the mark, so the head stays empty. Harbor's menu has its pin in the head.
+  const emptyHead =
+    !harborMenu &&
     typeof window !== "undefined" &&
     "__TAURI_INTERNALS__" in window &&
     !settings.useNativeTitleBar &&
@@ -39,12 +57,16 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
   return (
     <>
       <aside
+        ref={aside}
         data-tv-focus-scope={editing || undefined}
         aria-hidden={parked || chromeHidden}
         data-layer-inactive={parked ? "" : undefined}
         style={parked ? { display: "none" } : undefined}
         data-harbor-sidebar
         data-collapsed={collapsed ? "true" : "false"}
+        data-harbor-menu={harborMenu ? (room === "open" ? "pinned" : "hidden") : undefined}
+        data-harbor-menu-hold={harborMenu && held ? "" : undefined}
+        data-harbor-menu-under-bar={harborMenu && underTitleBar ? "" : undefined}
         className={`relative z-[60] flex w-[72px] shrink-0 flex-col border-e border-edge-soft bg-canvas transition-[opacity,transform,width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           collapsed ? "" : "lg:w-60"
         } ${
@@ -59,9 +81,9 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
           data-harbor-sidebar-brand
           className={`flex shrink-0 items-center justify-center gap-0.5 px-3 text-ink ${
             collapsed ? "" : "lg:justify-start lg:px-7"
-          } ${hybridBar ? "h-12" : "h-20"}`}
+          } ${emptyHead ? "h-12" : "h-20"}`}
         >
-          {!hybridBar && (
+          {!emptyHead && (
             <span data-harbor-sidebar-mark className="inline-flex shrink-0">
               {customMark ? (
                 <img
@@ -78,7 +100,7 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
               )}
             </span>
           )}
-          {!hybridBar &&
+          {!emptyHead &&
             (!collapsed || retainLabels) &&
             (customWordmark ? (
               <img
@@ -136,6 +158,9 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
             ))}
         </div>
         <ScrollableNav
+          entries={footerPlace ? entries.slice(0, -1) : entries}
+          harborMenu={harborMenu}
+          ownOrder={customization.order.length > 0}
           view={view}
           setView={setView}
           collapsed={collapsed}
@@ -148,7 +173,15 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
           </div>
           <div className={`flex flex-col gap-1 pb-1 ${collapsed ? "items-center" : ""}`}>
             <SidebarBigPictureEntry collapsed={collapsed} retainLabels={retainLabels} />
-            <CollapseToggle collapsed={collapsed} retainLabels={retainLabels} />
+            {footerPlace && (
+              <NavItem
+                {...footerPlace.item}
+                gated={footerPlace.gated}
+                active={view === footerPlace.item.view}
+                onNavigate={footerPlace.gated ? setPendingPinView : setView}
+              />
+            )}
+            <CollapseToggle collapsed={room !== "open"} retainLabels={retainLabels} />
           </div>
           {locked ? (
             <div
@@ -175,9 +208,10 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
               )}
             </div>
           ) : (
-            <ProfileChip collapsed={collapsed} />
+            <ProfileChip collapsed={collapsed} harborMenu={harborMenu} />
           )}
         </div>
+        {harborMenu && room === "none" && <span data-harbor-menu-edge aria-hidden />}
       </aside>
       {pendingPinView && (
         <ParentalPinModal
@@ -198,12 +232,18 @@ export function Sidebar({ parked = false }: { parked?: boolean }) {
 }
 
 function ScrollableNav({
+  entries,
+  harborMenu,
+  ownOrder,
   view,
   setView,
   collapsed,
   retainLabels,
   onPinNav,
 }: {
+  entries: ReturnType<typeof useSidebarNavigation>["entries"];
+  harborMenu: boolean;
+  ownOrder: boolean;
   view: View;
   setView: (v: View) => void;
   collapsed: boolean;
@@ -217,10 +257,12 @@ function ScrollableNav({
     if ((e.target as HTMLElement).closest("button")) return;
     openContextMenu(e, { kind: "nav" });
   };
-  const { entries } = useSidebarNavigation();
+  const ids = entries.map((entry) => entry.item.id);
+  const gaps = harborMenu ? menuKindStarts(ids, ownOrder) : undefined;
   const primary = entries.filter((entry) => entry.primary);
   const collections = entries.filter((entry) => !entry.primary);
   const ref = useRef<HTMLDivElement>(null);
+  useMenuPlate(ref, harborMenu, view, ids.join(" "));
   const [overflow, setOverflow] = useState<{ top: boolean; bottom: boolean }>({
     top: false,
     bottom: false,
@@ -265,6 +307,7 @@ function ScrollableNav({
         onContextMenu={openEmptyMenu}
         className="flex flex-1 flex-col overflow-y-auto px-4 pt-3 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
+        {harborMenu && <span data-harbor-menu-plate aria-hidden />}
         <div className="flex flex-col gap-1.5">
           {primary.map(({ item }) => (
             <NavItem
@@ -272,6 +315,7 @@ function ScrollableNav({
               {...item}
               collapsed={collapsed}
               retainLabels={retainLabels}
+              opensKind={gaps?.has(item.id)}
               big={!!kid}
               active={view === item.view}
               onNavigate={setView}
@@ -296,6 +340,7 @@ function ScrollableNav({
         <div
           data-tauri-drag-region
           aria-hidden
+          data-harbor-menu-between={harborMenu ? "" : undefined}
           className="h-5 shrink-0"
           onContextMenu={openEmptyMenu}
         />
@@ -308,6 +353,7 @@ function ScrollableNav({
                 gated={gated}
                 collapsed={collapsed}
                 retainLabels={retainLabels}
+                opensKind={gaps?.has(item.id)}
                 active={view === item.view}
                 onNavigate={gated ? onPinNav : setView}
               />
@@ -379,6 +425,7 @@ const NavItem = memo(function NavItem({
   gated,
   collapsed,
   retainLabels = false,
+  opensKind = false,
   big,
   view,
 }: {
@@ -390,6 +437,7 @@ const NavItem = memo(function NavItem({
   gated?: boolean;
   collapsed?: boolean;
   retainLabels?: boolean;
+  opensKind?: boolean;
   big?: boolean;
   view: View;
 }) {
@@ -411,6 +459,7 @@ const NavItem = memo(function NavItem({
           openContextMenu(e, { kind: "nav", itemId: id, view, label: text, onOpen: onClick });
         }}
         data-harbor-nav={id ? view : undefined}
+        data-harbor-menu-gap={opensKind ? "" : undefined}
         data-active={active ? "" : undefined}
         aria-current={active ? "page" : undefined}
         data-tauri-drag-region={editing ? "false" : undefined}

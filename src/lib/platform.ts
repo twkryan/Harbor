@@ -63,12 +63,20 @@ export function isWebOsTv(): boolean {
   );
 }
 
+export function isWebTvBuild(): boolean {
+  return (
+    isWebOsTv() ||
+    (typeof document !== "undefined" &&
+      document.documentElement?.dataset?.harborTizen !== undefined)
+  );
+}
+
 export function isTvDevice(): boolean {
-  return isWebOsTv() || isAndroidTv();
+  return isWebTvBuild() || isAndroidTv();
 }
 
 export function isTvBuild(): boolean {
-  return isWebOsTv() || isAndroidTvBuild();
+  return isWebTvBuild() || isAndroidTvBuild();
 }
 
 export function isAndroidTvBuild(): boolean {
@@ -128,10 +136,9 @@ export function isRemoteRoute(): boolean {
   try {
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
     if (path === "/remote" || path.endsWith("/remote")) return true;
-    if (path === "/setup" || path.endsWith("/setup")) return true;
     if (path === "/reader" || path.endsWith("/reader")) return true;
     const q = new URLSearchParams(window.location.search);
-    return q.get("remote") === "1" || q.get("reader") === "1" || q.get("setup") !== null;
+    return q.get("remote") === "1" || q.get("reader") === "1";
   } catch {
     return false;
   }
@@ -180,11 +187,12 @@ export function isMobileWeb(): boolean {
   return mobileWebCache;
 }
 
-export function isSetupRoute(): boolean {
-  try {
-    const path = window.location.pathname.replace(/\/+$/, "") || "/";
-    return path === "/setup" || path.endsWith("/setup");
-  } catch {
-    return false;
-  }
+/** Whether the pages stand in the phone shell. A landscape tablet gets the desktop one. */
+export function drawsPhoneShell(): boolean {
+  return isMobilePhoneLayout() && !window.matchMedia(TABLET_SHELL_QUERY).matches;
+}
+
+/** Whether phone pages are drawn: those of the remote (MobileShell), or the app's in the phone shell. */
+export function drawsPhonePages(): boolean {
+  return isRemoteRoute() || drawsPhoneShell();
 }

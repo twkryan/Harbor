@@ -192,6 +192,7 @@ test("switching profiles dismisses the age check without authorizing either prof
   const h = hookHarness("src/views/settings/library-panel/library-tab.tsx", "LibraryTab", {
     "react/jsx-runtime": jsxRuntime,
     "@/components/age-gate-modal": { AgeGateModal: "age-gate" },
+    "@/components/title-logo": { TitleLogo: "img" },
     "@/assets/category/anime.svg": {},
     "@/assets/category/adult.svg": {},
     "../icons": {},

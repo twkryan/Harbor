@@ -521,7 +521,11 @@ function pickerHarness(args: {
     },
     "@/lib/debrid/playback-preparation": { invalidatePreparedDebridLink() {} },
     "@/lib/subtitles/file-hints": { playbackFileHints },
-    "@/lib/playback-history": { savePlayback() {} },
+    "@/lib/playback-history": {
+      savePlayback() {},
+      capturePlaybackActor: () => ({}),
+      isPlaybackActorCurrent: () => true,
+    },
     "@/lib/season-lock": seasonLock,
     "@/lib/dead-streams": { markStreamDead() {}, recordStubEvent() {} },
     "@/lib/torrent/stremio-stream": {
@@ -723,6 +727,11 @@ function chainStart(
     "@/lib/streams/episode-file": { episodeVariantMatch: () => true },
     "@/lib/episode-span": episodeSpan,
     "@/lib/playback-history": history,
+    "@/lib/together/provider": { useTogether: () => ({ snapshot: { state: "idle" } }) },
+    "./auto-position": {
+      autoStart: (attempt: number) => (attempt === 0 ? 0 : null),
+      rememberAutoPick() {},
+    },
   });
   const noop = () => {};
   hook.render({

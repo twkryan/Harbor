@@ -8,6 +8,7 @@ test("title pages skip inactive indexes and ignore obsolete media server lookups
   const requests = [];
   let changed;
   const hook = hookHarness("src/hooks/use-title-media-servers.ts", "useTitleMediaServers", {
+    "@/lib/who-is-there": { useWhoIsThere: () => "somebody" },
     "@/lib/media-server/connections": {
       mediaServerConnections: () => connections,
       subscribeMediaServerConnections: (fn) => {

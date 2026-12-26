@@ -78,6 +78,7 @@ const CHEAP_PREFIXES = [
   "harbor.ebook.openlibrary.v",
   "harbor.sports.board.v",
   "harbor.tvdbo.",
+  "harbor:logo-looks",
 ];
 
 const EXPENSIVE_PREFIXES = ["harbor.nuvio.manifest_cache.v1.", "harbor.simkl.cache.v2."];
@@ -105,6 +106,12 @@ function tierOf(key: string): PrunableTier | null {
   if (EXPENSIVE_PREFIXES.some((p) => key.startsWith(p))) return "expensive";
   if (key.startsWith(FRAME_PREFIX) && !FRAME_RECORDS.includes(key)) return "frame";
   return null;
+}
+
+/** Whether the network or a recomputation gives it back. A saved frame of a film does not come back. */
+export function isRebuildable(key: string): boolean {
+  const tier = tierOf(key);
+  return tier === "cheap" || tier === "expensive";
 }
 
 type PrunableEntry = {
@@ -235,6 +242,12 @@ export function setItemWithRecovery(key: string, value: string): boolean {
   const result = runDurableWrite(key, value, "throw-non-quota", durableQuotaRescue);
   if (result.ok && isDurableKey(key)) syncDurableStore();
   return result.ok;
+}
+
+/** localStorage.setItem that lets caches make room first; throws when that is not enough. */
+export function setItemOrThrow(key: string, value: string): void {
+  if (!setItemWithRecovery(key, value))
+    throw new DOMException("The storage is full", "QuotaExceededError");
 }
 
 /** Same write path as setItemWithRecovery, with a safe reason instead of an exception. */

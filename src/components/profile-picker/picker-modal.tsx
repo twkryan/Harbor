@@ -4,6 +4,7 @@ import { loadPickerBg } from "@/lib/theme-storage";
 import { KawaiiBunny } from "./kawaii-bunny";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { avatarLetters } from "@/lib/avatar-letters";
 import { useT } from "@/lib/i18n";
 import { useProfiles, useActiveKid } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
@@ -38,6 +39,7 @@ export function ProfilePickerModal() {
     activeProfile,
     pickerOpen,
     pickerView,
+    pickerOverCurfew,
     pickerCancellable,
     setPickerView,
     selectProfile,
@@ -104,7 +106,7 @@ export function ProfilePickerModal() {
     const restore = captureFocusReturn();
     dialogRef.current?.focus({ preventScroll: true });
     return restore;
-  }, [pickerOpen]);
+  }, [pickerOpen, pickerOverCurfew]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -119,7 +121,7 @@ export function ProfilePickerModal() {
       el.removeEventListener("scroll", update);
       ro.disconnect();
     };
-  }, [pickerView.kind, pickerOpen]);
+  }, [pickerView.kind, pickerOpen, pickerOverCurfew]);
 
   const [bg, setBg] = useState<{ image: string | null; dim: number }>({ image: null, dim: 55 });
   useEffect(() => {
@@ -201,7 +203,7 @@ export function ProfilePickerModal() {
   return createPortal(
     <div
       data-tauri-drag-region
-      className={`fixed inset-0 z-[180] flex items-center justify-center transition-opacity duration-[340ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 ${pickerOverCurfew ? "z-[1010]" : "z-[180]"} flex items-center justify-center transition-opacity duration-[340ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
         bg.image ? "bg-black" : "bg-black/85 backdrop-blur-2xl"
       } ${exiting ? "opacity-0" : "animate-picker-scrim"}`}
     >
@@ -271,7 +273,7 @@ export function ProfilePickerModal() {
               e.preventDefault();
               e.stopPropagation();
               goList();
-            } else if (showClose) {
+            } else if (showClose || pickerOverCurfew) {
               e.preventDefault();
               e.stopPropagation();
               closePicker();
@@ -281,9 +283,10 @@ export function ProfilePickerModal() {
         className={`relative flex max-h-[calc(100vh-3rem)] w-full ${isUnlock ? "max-w-[440px]" : "max-w-[860px]"} flex-col outline-none animate-picker-in ${editing ? "rounded-xl bg-canvas ring-1 ring-edge-soft" : ""}`}
       >
         <KawaiiBunny />
-        {showClose && (
+        {(showClose || pickerOverCurfew) && (
           <button
             type="button"
+            data-tv-modal-close={pickerOverCurfew && pickerView.kind === "list" ? "" : undefined}
             onClick={closePicker}
             aria-label={t("common.close")}
             className={`${editing ? "absolute end-3 top-3" : "fixed end-5 top-[max(4rem,calc(env(safe-area-inset-top)+1rem))]"} z-20 flex h-11 w-11 items-center justify-center rounded-full bg-canvas/70 text-ink-muted ring-1 ring-edge-soft backdrop-blur transition-colors hover:bg-elevated hover:text-ink`}
@@ -465,6 +468,7 @@ export function ProfilePickerModal() {
             }}
             verify={(pin) => verifyProfilePassword(pin, activeKid.parentPinHash!)}
             kids
+            overCurfew={pickerOverCurfew}
           />
         )}
         {parentalPromptStremio && activeKid?.parentPinHash && (
@@ -480,11 +484,14 @@ export function ProfilePickerModal() {
             }}
             verify={(pin) => verifyProfilePassword(pin, activeKid.parentPinHash!)}
             kids
+            overCurfew={pickerOverCurfew}
           />
         )}
       </div>
     </div>,
     document.body,
+    // Built anew at the end of the page, so that the keys take it for the top window too.
+    pickerOverCurfew ? "over-curfew" : null,
   );
 }
 
@@ -720,7 +727,7 @@ function NuvioAvatarDisplay({
   if (!url || error) {
     return (
       <span
-        className={`flex h-full w-full items-center justify-center font-bold text-white ${fontSizeClass}`}
+        className={`flex h-full w-full items-center justify-center font-bold ${avatarLetters(color)} ${fontSizeClass}`}
         style={{ backgroundColor: color }}
       >
         {name.slice(0, 2).toUpperCase() || "P"}

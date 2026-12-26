@@ -15,6 +15,7 @@ import type { Meta } from "@/lib/cinemeta";
 import { posterTitleHeight } from "./poster-title";
 import { PickCard } from "./pick-card";
 import { Row, RowSkeletonCard, usePosterRow } from "./row";
+import { withSpotlight } from "@/themes/harbor/spotlight-row";
 
 const FeedSignedIn = createContext(false);
 
@@ -69,6 +70,7 @@ export function FeedShelf({
   onEndReached,
   flagRerun = false,
   hero = false,
+  spotlight = false,
   scrollKey,
   onViewAll,
   heading,
@@ -78,9 +80,11 @@ export function FeedShelf({
 }: {
   shelf: ShelfMeta;
   items: Meta[] | null;
-  onEndReached?: () => void;
+  onEndReached?: () => void | Promise<unknown>;
   flagRerun?: boolean;
   hero?: boolean;
+  /** Opens with one large title where a theme has such a card. */
+  spotlight?: boolean;
   scrollKey?: string;
   onViewAll?: () => void;
   heading?: ReactNode;
@@ -96,8 +100,9 @@ export function FeedShelf({
 
   const title = hero ? undefined : (heading ?? <ShelfTitle shelf={shelf} />);
   if (items === null) {
+    // No scrollKey yet: a row puts its saved place back once, and the loading boxes are too short for it.
     return (
-      <Row {...sizing} title={title} scrollKey={scrollKey} alwaysActive>
+      <Row {...sizing} title={title} alwaysActive>
         {Array.from({ length: 6 }, (_, i) => (
           <RowSkeletonCard key={i} shape={sizing.shape} />
         ))}
@@ -149,7 +154,7 @@ export function FeedShelf({
       scrollKey={scrollKey}
       onViewAll={onViewAll}
     >
-      {items.map((m) => (
+      {withSpotlight(spotlight, items, (m) => (
         <PickCard key={m.id} meta={m} flagRerun={flagRerun} />
       ))}
     </Row>
@@ -159,7 +164,9 @@ export function FeedShelf({
 function ShelfTitle({ shelf }: { shelf: ShelfMeta }) {
   return (
     <span className="flex flex-col gap-0.5">
-      <span className="text-[17px] font-medium tracking-tight text-ink">{shelf.title}</span>
+      <span className="harbor-row-heading text-[17px] font-medium tracking-tight text-ink">
+        {shelf.title}
+      </span>
       {shelf.kicker && (
         <span className="text-[12px] font-medium text-ink-subtle">{shelf.kicker}</span>
       )}

@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import * as htmlText from "../src/lib/html-text.ts";
 import * as cache from "../src/lib/cache.ts";
+import { recentFailures } from "../src/lib/recent-failures.ts";
 import * as scheduler from "../src/lib/request-scheduler.ts";
 import * as language from "../src/lib/episode-text-language.ts";
 import { mergeAnimeDetailExtras } from "../src/lib/providers/anime-detail-extras.ts";
@@ -65,6 +67,7 @@ function kitsuFixture(fetch) {
         "@/lib/safe-fetch": { safeFetch: fetch },
         "@/lib/addons-store/adult-filter": { adultContentHidden: () => false },
         "@/lib/episode-text-language": language,
+        "@/lib/html-text": { decodeEntities: (text) => text },
         "./source-fingerprint": { sourceFingerprint: (value) => JSON.stringify(value) },
       },
       { Date: { now: () => now } },
@@ -278,6 +281,7 @@ test("mapped anime films use the textless TMDB backdrop and keep their localized
   ];
   const images = load("src/lib/providers/tmdb/tmdb-images.ts", {
     "@/lib/cache": cache,
+    "@/lib/logo-look-memory": { noteOtherLogos() {} },
     "@/lib/memory-profiler": { registerCache() {} },
     "@/lib/settings/load": { loadStoredSettings: () => ({}) },
     "./tmdb-client": { get: async () => ({ backdrops, logos }) },
@@ -862,6 +866,7 @@ test("concurrent franchise traversals share AniList relation reads and expire th
           return { Media: { relations: { edges: [] } } };
         },
       },
+      "@/lib/html-text": htmlText,
       "@/lib/providers/anime-mapping": { kitsuToAnilist: async () => 1 },
     },
     { Date: { now: () => now } },
@@ -882,6 +887,7 @@ function jikanFixture(disk = new Map(), readGate, canWrite = true) {
   const api = load(
     "src/lib/providers/jikan-cache.ts",
     {
+      "@/lib/recent-failures": { recentFailures },
       "@/lib/request-scheduler": scheduler,
       "@/lib/safe-fetch": {},
       "@/lib/maintenance": { registerEvictable() {} },

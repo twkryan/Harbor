@@ -17,7 +17,7 @@ import {
 import { adaptivePreloadPlan, ReadingPace, stripPreloadCount } from "@/lib/manga/adaptive-preload";
 import { chapterImageStatistics, chapterImageBlob } from "./manga-reader/chapter-image-cache";
 import { pageHeadersFor } from "@/lib/manga/plugins/adapter";
-import { t, useT } from "@/lib/i18n";
+import { isRtl, t, useT, useUiLanguage } from "@/lib/i18n";
 import { downloadMangaPage } from "@/lib/manga-downloads";
 import { invoke } from "@tauri-apps/api/core";
 import { enhancePageForExport } from "@/lib/manga/upscale/export-page";
@@ -207,6 +207,7 @@ export function MangaReader({
   const bookApi = useRef<BookApi | null>(null);
   const pendingBookPage = useRef<number | null>(null);
   const { activeId } = useProfiles();
+  // The chapter stays where it is when somebody else is chosen, so `pid` does not load it again.
   const pid = activeId ?? "default";
   const { settings, update } = useSettings();
   const matchBinding = effectiveBinding("mangaMatch", settings.hotkeys);
@@ -293,6 +294,9 @@ export function MangaReader({
   const horizontal = effMode === "long-h";
   const paged = effMode === "paged" || double || book;
   const rtl = prefs.rtl;
+  // The long strip has no next page to the side, so its buttons follow the app's language.
+  const appRtl = isRtl(useUiLanguage());
+  const nextLeft = effMode === "long" ? appRtl : rtl;
   const autoNext = prefs.autoNextChapter;
   const {
     aspects,
@@ -517,7 +521,6 @@ export function MangaReader({
     };
   }, [
     chapterKey,
-    pid,
     pagesOverride,
     reloadTick,
     startPage,
@@ -809,7 +812,12 @@ export function MangaReader({
       const root = scrollRef.current;
       const nav =
         !e.shiftKey &&
-        readerKeyAction(e.key, effMode, rtl, !!root && root.scrollHeight - root.clientHeight > 2);
+        readerKeyAction(
+          e.key,
+          effMode,
+          nextLeft,
+          !!root && root.scrollHeight - root.clientHeight > 2,
+        );
       if (nav) {
         if (
           settingsOpen ||
@@ -1892,6 +1900,7 @@ export function MangaReader({
       atLastChapter={atLastChapter}
       titleCompleted={titleCompleted}
       label={chapterLabel(chapter)}
+      nextLeft={nextLeft}
       onNext={() => nextIndex != null && onChangeIndex(nextIndex)}
       onExit={onExit}
     />
@@ -2141,6 +2150,7 @@ export function MangaReader({
       {!loading && !failed && !complete && controlsVisible && (
         <ReaderNav
           pos={prefs.navPos}
+          nextLeft={nextLeft}
           onPrev={book ? () => bookApi.current?.prev() : prevPage}
           onNext={
             book ? (bookAtEnd ? advanceFromBookEnd : () => bookApi.current?.next()) : nextPage
@@ -2153,6 +2163,7 @@ export function MangaReader({
           visible={atChapterEnd && !prefs.hideChapterEndHint && !hintDismissed}
           atLastChapter={atLastChapter}
           titleCompleted={titleCompleted}
+          nextLeft={nextLeft}
           nextLabel={nextIndex != null ? chapterLabel(chapters[nextIndex]) : undefined}
           onNext={() => nextIndex != null && onChangeIndex(nextIndex)}
           onDismiss={() => setHintDismissed(true)}
@@ -2263,6 +2274,7 @@ export function MangaReader({
           totalPages={total}
           chapterNumber={chapter.chapter}
           visible={!controlsVisible}
+          nextLeft={nextLeft}
         />
       )}
 
@@ -2291,6 +2303,7 @@ export function MangaReader({
           <ReaderFooter
             visible={footerVisible}
             mode={effMode}
+            nextLeft={nextLeft}
             currentPage={displayPage}
             totalPages={total}
             pageLabel={double && spreadPages.length ? spreadPages.join("-") : undefined}

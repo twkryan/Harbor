@@ -1,3 +1,4 @@
+import { chosen } from "@/lib/chosen";
 import { useSettings } from "@/lib/settings";
 import { useLocalBackCapability } from "@/lib/use-local-back-capability";
 import {
@@ -59,6 +60,7 @@ import {
 } from "@/lib/ebook/use-nyt";
 import { useAnilist } from "@/lib/anilist/provider";
 import { useT, useUiLanguage } from "@/lib/i18n";
+import { useListDismiss } from "@/lib/use-list-dismiss";
 import {
   EBOOK_CATEGORIES,
   browsePopularEBooks,
@@ -130,7 +132,8 @@ import {
 import { useScrollMemory, useView } from "@/lib/view";
 import { useSessionState } from "@/lib/session-state";
 import { useProfiles } from "@/lib/profiles";
-import { usePageVisible } from "@/lib/visibility";
+import { keysAreIn } from "@/lib/keyboard-navigation/geometry";
+import { usePageInSight } from "@/lib/page-in-sight";
 import { openUrl } from "@/lib/window";
 import { EBookSourcesView } from "./ebook/ebook-sources-panel";
 import { EBookSetup } from "./ebook/ebook-setup";
@@ -1472,14 +1475,7 @@ function EBookBrowseDropdown({
   const ref = useRef<HTMLDivElement>(null);
   const active = options.find((option) => option.id === value) ?? options[0];
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
+  useListDismiss(open, () => setOpen(false), ref);
 
   return (
     <div ref={ref} className="relative">
@@ -1570,9 +1566,10 @@ function EBookLibraryHero({
   const [shown, setShown] = useState(0);
   const [visible, setVisible] = useState(true);
   const [paused, setPaused] = useState(false);
-  const pageVisible = usePageVisible();
+  const pageInSight = usePageInSight();
   const current = ebooks[shown];
   const contextTarget = useEBookCardTarget(current, onOpen);
+  const picture = useRef<HTMLElement | null>(null);
   const loading = ebooks.length === 0;
   const currentTitle = current ? ebookTitleForLanguage(current, titleLanguage) : "";
   const authors = current?.authors.filter(Boolean).slice(0, 2).join(", ") ?? "";
@@ -1597,13 +1594,12 @@ function EBookLibraryHero({
     : [];
 
   useEffect(() => {
-    if (paused || ebooks.length < 2 || !pageVisible) return;
-    const id = window.setInterval(
-      () => setActive((index) => (index + 1) % ebooks.length),
-      EBOOK_HERO_ROTATE_MS,
-    );
+    if (paused || ebooks.length < 2 || !pageInSight) return;
+    const id = window.setInterval(() => {
+      if (!keysAreIn(picture.current)) setActive((index) => (index + 1) % ebooks.length);
+    }, EBOOK_HERO_ROTATE_MS);
     return () => window.clearInterval(id);
-  }, [paused, ebooks.length, pageVisible]);
+  }, [paused, ebooks.length, pageInSight]);
 
   useEffect(() => {
     if (active >= ebooks.length) setActive(0);
@@ -1632,7 +1628,10 @@ function EBookLibraryHero({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onContextMenu={(event) => current && openMenu(current, event)}
-      ref={contextTarget}
+      ref={(node) => {
+        picture.current = node;
+        contextTarget(node);
+      }}
     >
       <div className="ebook-hero-library-photo" aria-hidden="true">
         <img src="/ebook-hero-open-books.png" alt="" draggable={false} decoding="async" />
@@ -1780,14 +1779,7 @@ function EBookDetailDropdown({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const active = options.find((option) => option.id === selected) ?? options[0];
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
+  useListDismiss(open, () => setOpen(false), ref);
   return (
     <div ref={ref} className="relative">
       <button
@@ -2353,6 +2345,7 @@ function EBookChapterSection({
                 className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
                   view === value ? "bg-elevated text-ink" : "text-ink-subtle hover:text-ink"
                 }`}
+                {...chosen(view === value)}
               >
                 <Icon size={18} />
               </button>
@@ -2367,6 +2360,7 @@ function EBookChapterSection({
                 className={`h-9 rounded-md px-4 text-[13px] font-medium capitalize transition-colors ${
                   sort === value ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
                 }`}
+                {...chosen(sort === value)}
               >
                 {value === "newest" ? t("Newest") : t("Oldest")}
               </button>

@@ -136,6 +136,7 @@ async function fixture(
     "@/components/hover-tooltip": { HoverTooltip: unused },
   });
   dependencies["@/lib/i18n"].sourceTranslationKey = (key: string) => key;
+  add("@/lib/back-intercept", "lib/back-intercept.ts");
   add("@/lib/keyboard-navigation", "lib/keyboard-navigation.ts");
   const shared = add("@/views/settings/shared", "views/settings/shared.tsx");
   dependencies["./shared"] = dependencies["../../../shared"] = shared;
@@ -148,6 +149,7 @@ async function fixture(
   add("@/lib/account/identity", "lib/account/identity.ts");
   add("@/lib/account/error-messages", "lib/account/error-messages.ts");
   add("@/components/icons/harbor-mark", "components/icons/harbor-mark.tsx");
+  add("./window-away", "lib/window-away.ts");
   add("@/lib/visibility", "lib/visibility.ts");
   add("./harbor-social-art", "views/account/harbor-social-art.tsx");
   add("./harbor-social-cover", "views/account/harbor-social-cover.tsx");

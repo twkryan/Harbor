@@ -14,8 +14,9 @@ test("late carousel slides pause when scrolled offscreen and detach on returning
     "HeroCarousel",
     {
       "react/jsx-runtime": { jsx, jsxs: jsx },
+      "@/lib/keyboard-navigation/geometry": { keysAreIn: () => false },
+      "@/lib/page-in-sight": { usePageInSight: () => true },
       "@/lib/visibility": {
-        usePageVisible: () => true,
         observe(el: object, callback: (visible: boolean) => void) {
           assert.equal(el, viewport);
           report = callback;
@@ -74,7 +75,9 @@ test("webOS mounts the visible hero first and accepts navigation before the neig
     "HeroCarousel",
     {
       "react/jsx-runtime": { jsx, jsxs: jsx },
-      "@/lib/visibility": { usePageVisible: () => true },
+      "@/lib/keyboard-navigation/geometry": { keysAreIn: () => false },
+      "@/lib/page-in-sight": { usePageInSight: () => true },
+      "@/lib/visibility": {},
       "@/lib/use-reduced-motion": { useReducedMotion: () => false },
       "@/lib/i18n": { isRtl: () => false, useT: () => (s: string) => s, useUiLanguage: () => "en" },
       "@/lib/platform": { isWebOsTv: () => true, isTvBuild: () => true },

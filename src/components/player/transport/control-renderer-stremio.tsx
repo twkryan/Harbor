@@ -241,7 +241,6 @@ export function RenderedStremioControl({
               <span className="flex min-w-0 items-center gap-2 truncate">
                 {ctx.titleLogo ? (
                   <TitleWordmark
-                    key={ctx.titleLogo}
                     src={ctx.titleLogo}
                     alt={ctx.title}
                     maxHeight={32}
@@ -279,7 +278,6 @@ export function RenderedStremioControl({
         <div className="pointer-events-none min-w-0 truncate text-white/90">
           {ctx.titleLogo ? (
             <TitleWordmark
-              key={ctx.titleLogo}
               src={ctx.titleLogo}
               alt={ctx.title}
               maxHeight={32}
@@ -505,6 +503,7 @@ export function RenderedStremioControl({
         <SubtitleMenu
           engine={ctx.engine}
           tracks={ctx.snap.subtitleTracks}
+          pictureSubtitlesOnly={ctx.snap.pictureSubtitlesOnly}
           selectedId={ctx.snap.subtitleTracks.find((t) => t.selected)?.id ?? null}
           delaySec={ctx.snap.subDelaySec}
           onSelect={ctx.onSubtitle}

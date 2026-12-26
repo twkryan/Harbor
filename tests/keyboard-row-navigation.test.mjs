@@ -48,6 +48,7 @@ test("webOS walks lists and transport locally, with spatial fallback at boundari
   for (const key of [
     "window",
     "document",
+    "Event",
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",
@@ -92,6 +93,7 @@ test("Up from the first canvas row returns to the preceding catalog controls bef
   for (const key of [
     "window",
     "document",
+    "Event",
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",
@@ -326,6 +328,7 @@ test("page entry skips parked controls and avoids measuring the rest of the cata
   for (const key of [
     "window",
     "document",
+    "Event",
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",
@@ -380,11 +383,11 @@ test("page entry skips parked controls and avoids measuring the rest of the cata
   document.body.innerHTML =
     '<div class="harbor-bp-proxy"><button>Big Picture</button></div><div data-harbor-topbar-content><button>Watch together</button></div><nav data-tv-nav-zone><button>Home</button></nav><main></main>';
   document.querySelectorAll("button").forEach(shown);
-  focusTvPageDefault(false);
+  focusTvPageDefault({ navFallback: false });
   assert.ok(document.activeElement === document.body);
   const play = shown(document.createElement("button"));
   document.querySelector("main").append(play);
-  focusTvPageDefault(false);
+  focusTvPageDefault({ navFallback: false });
   assert.ok(document.activeElement === play);
 });
 
@@ -398,9 +401,11 @@ test("a TV remote reaches the page's Play button from the sidebar, the top bar a
       <button id="row">First row</button></main></body></html>`,
   );
   const { document } = window;
+  window.HTMLElement.prototype.scrollTo = () => {};
   for (const key of [
     "window",
     "document",
+    "Event",
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",

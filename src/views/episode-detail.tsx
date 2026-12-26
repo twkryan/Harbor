@@ -20,7 +20,7 @@ import { BackToTop } from "@/components/back-to-top";
 import { Synopsis } from "@/views/detail/synopsis";
 import { TitlePlate } from "@/views/detail/title-plate";
 import { Pill } from "@/views/detail/pill";
-import { PlayModeHint } from "@/views/detail/play-mode-hint";
+import { PlayModeHint, PlayModeTip } from "@/views/detail/play-mode-hint";
 import { TraktComments } from "@/views/detail/trakt-comments";
 import { stremioIdToTraktTarget } from "@/lib/trakt/ids";
 
@@ -70,11 +70,9 @@ export function EpisodeDetailView({
       cancelled = true;
     };
   }, [imdbId, season, episode]);
-  useScrollMemory(
-    `episode:${seriesId}:${season}:${episode}`,
-    scrollRef,
-    !loading && !error && !!episodeData && !!seriesMeta,
-  );
+  // The scroller is only there once the episode is, and the memory has to start with it.
+  const ready = !error && !loading && !!episodeData && !!seriesMeta;
+  useScrollMemory(`episode-detail:${seriesId}:${season}:${episode}`, scrollRef, ready);
 
   // Trigger OMDB fetch for episode IMDb ID (useOmdbScores only watches cache, doesn't fetch)
   useEffect(() => {
@@ -326,6 +324,7 @@ export function EpisodeDetailView({
                   </button>
                 )}
               </div>
+              <PlayModeTip />
             </div>
           </div>
         </div>
@@ -336,7 +335,11 @@ export function EpisodeDetailView({
 
         {episodeData.guestStars && episodeData.guestStars.length > 0 && (
           <section>
-            <Row title={t("Guest Stars · {n}", { n: episodeData.guestStars.length })} min={128}>
+            <Row
+              title={t("Guest Stars · {n}", { n: episodeData.guestStars.length })}
+              min={128}
+              scrollKey={`episode-detail:${episodeKey}:guests`}
+            >
               {episodeData.guestStars.map((star, i) => (
                 <CastCard
                   key={`${star.id}-${i}`}

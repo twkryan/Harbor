@@ -8,7 +8,7 @@ import {
 } from "./active-profile-id";
 import { useSyncExternalStore } from "react";
 import { isMovieWatchedLocal, subscribeMovieWatched } from "./movie-watched";
-import { persistCritical } from "./storage-recovery";
+import { persistCritical, setItemOrThrow } from "./storage-recovery";
 import { durableRemoveItem } from "./durable-store";
 
 const KEY_PREFIX = "harbor.watchedFlag.v1.";
@@ -42,7 +42,7 @@ function migrateLegacy(): void {
     if (!pid) return;
     const perKey = KEY_PREFIX + pid;
     if (!localStorage.getItem(perKey)) localStorage.setItem(perKey, legacy);
-    localStorage.removeItem(LEGACY_KEY);
+    durableRemoveItem(LEGACY_KEY);
   } catch {
     /* noop */
   }
@@ -175,7 +175,7 @@ export function setWatchedFlagAcknowledged(
     if (watched) next.add(v);
     else next.delete(v);
   }
-  localStorage.setItem(sk, JSON.stringify([...next]));
+  setItemOrThrow(sk, JSON.stringify([...next]));
   if (sk === storeKey()) {
     currentScope = sk;
     cache = next;
@@ -212,20 +212,6 @@ export function useMetaWatched(
     },
     () => false,
   );
-}
-
-export function clearWatchedFlags(profileOrSlot?: string | number): void {
-  const sk = watchedFlagStoreKey(profileOrSlot);
-  try {
-    durableRemoveItem(sk);
-    if (profileOrSlot == null) {
-      durableRemoveItem(LEGACY_KEY);
-    }
-  } catch {}
-  currentScope = "";
-  cache = null;
-  version += 1;
-  for (const fn of subs) fn();
 }
 
 export function clearAllNuvioWatchedFlags(): void {

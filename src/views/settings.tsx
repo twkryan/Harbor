@@ -809,6 +809,7 @@ function SettingsScreen({ visible, remote }: { visible: boolean; remote?: Remote
                 mobile={mobile}
                 active={active}
                 activeTab={subReg?.value ?? null}
+                shown={visible && (!compact || browseOpen)}
                 meta={SECTION_META}
                 query={query}
                 onSelect={selectFromRail}

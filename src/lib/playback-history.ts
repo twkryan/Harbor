@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { durableRemoveItem, durableSetItem, syncDurableStore } from "./durable-store";
+import { setItemWithRecovery } from "./storage-recovery";
 import type { AddonProgress } from "./streams/addons";
 import type { PlayerSrc } from "./view";
 import type { PlaybackAudioChoice } from "./player/audio-choice";
@@ -19,6 +20,7 @@ import { subtitleMediaKey, subtitleStreamKey } from "./subtitles/subtitle-memory
 import {
   activeScopedProfileId,
   isNuvioProviderActive,
+  nuvioAccountId,
   stremioProfileId,
 } from "./active-profile-id";
 import { cwProfileScope } from "./cw-profile";
@@ -110,17 +112,6 @@ function notifyPlayback(): void {
   playbackRevision += 1;
   noteNotify("store:playback");
   listeners.forEach((listener) => listener());
-}
-
-function nuvioAccountId(): string | null {
-  try {
-    const raw =
-      localStorage.getItem("harbor.nuvio.state.v1") ?? localStorage.getItem("harbor.nuvio.state");
-    const userId = JSON.parse(raw ?? "null")?.session?.user?.id;
-    return typeof userId === "string" && userId ? userId : null;
-  } catch {
-    return null;
-  }
 }
 
 export function capturePlaybackActor(): PlaybackActor {
@@ -242,7 +233,7 @@ function saveOnlineSource(metaId: string, entry: PlaybackEntry): void {
     // A standalone source preference must never preserve an online transport URL.
     all[metaId] = persistablePlaybackPreference(entry);
     const sorted = Object.entries(all).sort((a, b) => b[1].savedAt - a[1].savedAt);
-    localStorage.setItem(
+    setItemWithRecovery(
       onlineSourceStoreKey(),
       JSON.stringify(Object.fromEntries(sorted.slice(0, MAX_ENTRIES))),
     );
@@ -275,6 +266,7 @@ const scopeEvents = [
   "harbor:nuvio-profile-changed",
   "harbor:nuvio-state-changed",
   "harbor:account-provider-changed",
+  "harbor:stremio-account-changed",
 ];
 let stopScopeEvents: (() => void) | null = null;
 
@@ -886,7 +878,7 @@ export function clearPlayback(metaId: string, season?: number, episode?: number)
   ) {
     delete remembered[metaId];
     try {
-      localStorage.setItem(onlineSourceStoreKey(), JSON.stringify(remembered));
+      setItemWithRecovery(onlineSourceStoreKey(), JSON.stringify(remembered));
     } catch {
       /* noop */
     }
@@ -1060,16 +1052,18 @@ export function useWatchedCount(): number {
 
 export function playbackEntries(): Array<{
   metaId: string;
+  episode: boolean;
   savedAt: number;
   title?: string;
   parsedTitle?: string;
 }> {
-  const out: Array<{ metaId: string; savedAt: number; title?: string; parsedTitle?: string }> = [];
+  const out: ReturnType<typeof playbackEntries> = [];
   for (const [key, entry] of Object.entries(readAll())) {
-    const metaId = key.split("|")[0];
+    const [metaId, episode] = key.split("|");
     if (!metaId || typeof entry.savedAt !== "number") continue;
     out.push({
       metaId,
+      episode: episode !== undefined,
       savedAt: entry.savedAt,
       title: entry.title ?? undefined,
       parsedTitle: entry.parsedTitle ?? undefined,

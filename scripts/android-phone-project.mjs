@@ -1,4 +1,4 @@
-import { prepareWhisper } from "./android-whisper.mjs";
+import { androidAbi, prepareWhisper } from "./android-whisper.mjs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -224,6 +224,14 @@ android.sourceSets.getByName("main").java.apply`,
   }`,
     "holdStartScreen",
   );
+  // Until the page has Android's focus, the first arrow press goes to handing it over, and the
+  // highlight jumps to the first button of the page.
+  patch(
+    "app/src/main/java/app/harbor/MainActivity.kt",
+    /removeOnPreDrawListener\(this\)\r?\n/,
+    "removeOnPreDrawListener(this)\n        webView(root)?.requestFocus()\n",
+    "requestFocus()",
+  );
   // yt-dlp and the Python that runs it. TV builds have no music player.
   patch(
     "app/build.gradle.kts",
@@ -246,7 +254,7 @@ export function prepareAndroidMedia(env, abi) {
   const stage = (script, name) => {
     const result = spawnSync(
       process.platform === "win32" ? "python" : "python3",
-      [script, abi === "aarch64" ? "arm64-v8a" : abi],
+      [script, androidAbi(abi)],
       { env, stdio: "inherit" },
     );
     if (result.error) throw result.error;

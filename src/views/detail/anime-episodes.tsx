@@ -141,6 +141,7 @@ function useEpisodeArtwork(
 
 export const AnimeEpisodes = memo(function AnimeEpisodes({
   meta,
+  pageActive,
   episodes,
   franchise,
   currentId,
@@ -160,6 +161,7 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
   heatmapJump,
 }: {
   meta: Meta;
+  pageActive: boolean;
   episodes: KitsuEpisode[];
   franchise: FranchiseEntry[];
   currentId: string;
@@ -315,7 +317,7 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
     return null;
   }, [episodes, episodeHint]);
   const { settings, update } = useSettings();
-  const routing = useAnimeWatchedRouting(meta, franchise, trackId);
+  const routing = useAnimeWatchedRouting(meta, franchise, trackId, imdbId);
   const { openMeta } = useView();
   const rootRef = useRef<HTMLDivElement>(null);
   const handledHeatmapJump = useRef(heatmapJump?.nonce ?? 0);
@@ -896,6 +898,7 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
     entryMalBySource: multiEntryWatched.mal,
     simklBySource,
     mwVersion,
+    pageActive,
     settings,
   });
   const markSeason = (watched: boolean) =>

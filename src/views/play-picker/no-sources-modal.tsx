@@ -1,25 +1,18 @@
-import { useEffect } from "react";
+import { TvMenuKeys } from "@/components/tv-modal-close";
 import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
-import { isBackKey } from "@/lib/keyboard-navigation";
 import { useView } from "@/lib/view";
 
 export function NoSourcesConfiguredModal({ meta }: { meta: Meta }) {
-  const { goBack, setView, openSettings } = useView();
   const t = useT();
+  const { goBack, setView, openSettings } = useView();
   const title = meta.name ?? t("this title");
-  // Page navigation is off while the picker is up, so nothing else answers Escape here.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!isBackKey(e) || e.defaultPrevented) return;
-      e.preventDefault();
-      goBack();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [goBack]);
   return (
-    <main className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden bg-black px-6">
+    <main
+      data-tv-focus-scope
+      className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden bg-black px-6"
+    >
+      <TvMenuKeys onClose={goBack} />
       <div className="w-full max-w-md rounded-2xl bg-elevated p-8 ring-1 ring-edge-soft">
         <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-ink-subtle">
           Harbor
@@ -33,10 +26,10 @@ export function NoSourcesConfiguredModal({ meta }: { meta: Meta }) {
             { title },
           )}
         </p>
-        <ul className="mt-3 space-y-1.5 text-[13.5px] leading-relaxed text-ink-muted">
-          <li>{t("· Install a stream addon (Torrentio, Comet, MediaFusion).")}</li>
+        <ul className="mt-3 list-disc space-y-1.5 ps-4 text-[13.5px] leading-relaxed text-ink-muted">
+          <li>{t("Install a stream addon (Torrentio, Comet, MediaFusion).")}</li>
           <li>
-            {t("· Add a debrid key (TorBox, Real-Debrid, AllDebrid, Premiumize, Debrid-Link).")}
+            {t("Add a debrid key (TorBox, Real-Debrid, AllDebrid, Premiumize, Debrid-Link).")}
           </li>
         </ul>
         <div className="mt-7 flex flex-col gap-2.5">

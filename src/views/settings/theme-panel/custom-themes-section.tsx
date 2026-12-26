@@ -34,6 +34,7 @@ import { isHarborStyleName, parseHarborStyle, serializeHarborStyle } from "@/lib
 import { useSettings, type Settings } from "@/lib/settings";
 import { pushActivityHint } from "@/lib/discord/activity-hint";
 import {
+  DEFAULT_THEME,
   FEATURED_CUSTOM_THEMES,
   getThemeById,
   TEMPLATE_THEMES,
@@ -166,7 +167,10 @@ export function CustomThemesSection({
   };
 
   const finishImport = (theme: CustomTheme) => {
-    saveCustomTheme(theme);
+    if (!saveCustomTheme(theme)) {
+      setError(t("Storage is full. Clear Harbor cache storage, then try saving again."));
+      return;
+    }
     setImportedNotice(theme.name);
     activateTheme(theme.id, theme.navCustomization);
   };
@@ -187,7 +191,13 @@ export function CustomThemesSection({
       if (!result.ok) {
         const foreign = importForeignTheme(text, file.name);
         if (foreign.ok && foreign.themes.length > 0) {
-          for (const t of foreign.themes) saveCustomTheme({ ...t, origin: "imported" });
+          const saved = foreign.themes.map((entry) =>
+            saveCustomTheme({ ...entry, origin: "imported" }),
+          );
+          if (saved.includes(false)) {
+            setError(t("Storage is full. Clear Harbor cache storage, then try saving again."));
+            return;
+          }
           const first = foreign.themes[0];
           setImportedNotice(
             foreign.themes.length > 1
@@ -233,13 +243,15 @@ export function CustomThemesSection({
       ? nextBackgroundImage(
           settings.theme.backgroundImage,
           getThemeById(id),
-          getThemeById("cool-grey"),
+          getThemeById(DEFAULT_THEME.preset),
         )
       : null;
     removeCustomTheme(id);
     revokeThemeJsConsent(id);
     if (wasActive) {
-      update({ theme: { ...settings.theme, preset: "cool-grey", backgroundImage: image } });
+      update({
+        theme: { ...settings.theme, preset: DEFAULT_THEME.preset, backgroundImage: image },
+      });
     }
   };
 

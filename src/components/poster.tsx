@@ -332,6 +332,7 @@ function PosterBody({
   preferDirect = false,
   fallbacks,
   cardWidth,
+  episodeNumber,
   paceArtwork = false,
 }: {
   src?: string;
@@ -348,6 +349,8 @@ function PosterBody({
   fallbacks?: Array<string | null | undefined>;
   /** Width of the card when the row it is in shows it. The image then waits for no observer. */
   cardWidth?: number;
+  /** For an episode's still: a theme can show the number when there is no picture. */
+  episodeNumber?: number;
   paceArtwork?: boolean;
 }) {
   const { settings } = useSettings();
@@ -683,6 +686,7 @@ function PosterBody({
     <div
       ref={rootRef}
       data-poster-effect={effect}
+      data-missing-episode={showPlate ? episodeNumber : undefined}
       className={`harbor-poster your-card relative w-full overflow-hidden rounded-[var(--poster-radius,12px)] ${className}`}
       style={showPlate ? { background: gradient(hue) } : undefined}
     >

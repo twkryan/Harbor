@@ -109,7 +109,7 @@ export async function tmdbLiteMeta(key: string, metaId: string): Promise<TmdbLit
             background: tmdbBackdropUrl(raw.backdrop_path) ?? null,
           }
         : null;
-      cache.set(cacheKey, out);
+      if (out) cache.set(cacheKey, out);
       return out;
     } catch {
       return null;

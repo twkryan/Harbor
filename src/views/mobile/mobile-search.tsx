@@ -22,6 +22,7 @@ import { MobileDetail } from "./mobile-detail";
 import { MobileAwards } from "./mobile-awards";
 import { MobileGenrePage } from "./mobile-genre-page";
 import { useMobileRemote } from "./mobile-remote";
+import { interleave, mobileResults } from "./mobile-search-results";
 import { LocalLibraryBrand } from "@/components/local-library-brand";
 import { MediaServerBrand } from "@/components/media-server-brand";
 import type { MediaServerProvider } from "@/lib/media-server/types";
@@ -70,21 +71,6 @@ const EXPLORE = [
   { label: "Popular", kind: "popular" as const, caption: "Most watched", img: "popular" },
   { label: "Trending", kind: "trending" as const, caption: "On the rise", img: "trending" },
 ];
-
-function interleave(a: Meta[], b: Meta[]): Meta[] {
-  const out: Meta[] = [];
-  const seen = new Set<string>();
-  const n = Math.max(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    for (const m of [a[i], b[i]]) {
-      if (m && !seen.has(m.id)) {
-        seen.add(m.id);
-        out.push(m);
-      }
-    }
-  }
-  return out;
-}
 
 type Catalog = { title: string; metas: Meta[] | null; retry?: () => void };
 
@@ -166,13 +152,7 @@ export function MobileSearch() {
     });
 
   const searching = query.trim().length > 0;
-  const resultMetas = useMemo(() => {
-    if (!results) return [];
-    const base = interleave(results.movies ?? [], results.series ?? []);
-    const top = results.topMatch?.meta;
-    if (top && !base.some((m) => m.id === top.id)) return [top, ...base];
-    return base;
-  }, [results]);
+  const resultMetas = useMemo(() => (results ? mobileResults(results) : []), [results]);
 
   const viewKey = searching
     ? "results"

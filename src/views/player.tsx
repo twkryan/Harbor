@@ -24,7 +24,6 @@ import { useSkipSegments, useAdSegments } from "@/lib/skip-intro";
 import { withinAdWindow } from "@/lib/ad-report/window";
 import { isLocalUrl } from "@/lib/player/local-url";
 import { isLivePlaybackSrc } from "@/lib/player/live-src";
-import { hasPlaybackStartedForStallCheck, stallWaitMs } from "@/lib/player/stall-wait";
 import { useAuth } from "@/lib/auth";
 import { embedFlags } from "./player/player-utils";
 import { useFullscreen } from "./player/hooks/use-fullscreen";
@@ -72,6 +71,7 @@ import { useHostSource } from "./player/hooks/use-host-source";
 import { useLobbyGate } from "./player/hooks/use-lobby-gate";
 import type { RoomSyncPillNotice } from "./player/room-sync-pill";
 import { hostSourceMatchesMedia } from "@/lib/together/room-derive";
+import { useSelfIdentity } from "@/lib/together/use-self-identity";
 import { useLiveChannelOverlay } from "./player/hooks/use-live-channel-overlay";
 import { useStreamSwitcher } from "./player/hooks/use-stream-switcher";
 import { useMpvEmbed } from "./player/hooks/use-mpv-embed";
@@ -106,6 +106,7 @@ import {
 } from "@/lib/playback-history";
 import { useRemotePlaybackBinding } from "@/lib/remote/use-remote-playback-binding";
 import { usePlaybackPresence } from "./player/hooks/use-playback-presence";
+import { useNextSource } from "./player/hooks/use-next-source";
 import { usePlayerExit } from "./player/hooks/use-player-exit";
 import { usePendingSeekApply } from "./player/hooks/use-pending-seek-apply";
 import { usePlayerHotkeys } from "./player/hooks/use-player-hotkeys";
@@ -132,7 +133,6 @@ import { EndScreen } from "./player/end-screen";
 import { useEndScreen } from "./player/hooks/use-end-screen";
 import { LeaveConfirmModal } from "@/components/player/leave-confirm-modal";
 import { setSkipSegmentsView } from "@/lib/skip-intro/segment-store";
-import { markStreamDead, STUB_TTL_MS } from "@/lib/dead-streams";
 import { saveChosenSeasonSource } from "@/lib/season-lock";
 import type { VolumeIndicatorState } from "@/components/player/volume-indicator";
 import type { SpeedIndicatorState } from "@/components/player/speed-indicator";
@@ -142,6 +142,7 @@ import { useKeyboardNavigation } from "@/lib/keyboard-navigation";
 import { clearOverlayDismiss, dismissedJustNow } from "@/lib/player/overlay-dismiss";
 import { subtitleStreamKey } from "@/lib/subtitles/subtitle-memory";
 import { SUBTITLE_FPS_TRANSITION_FAILED_EVENT } from "@/lib/player/subtitle-fps";
+import { hasOwnWindow } from "@/lib/player/small-window";
 import { PlayerInteractionLockControls } from "@/components/player/player-interaction-lock";
 import { usePlayerInteractionLock } from "./player/hooks/use-player-interaction-lock";
 import { isNextAired } from "@/lib/cw-resurface";
@@ -289,11 +290,13 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
   const [now, setNow] = useState(() => Date.now());
   // Detached PiP keeps this view mounted so the session survives, and only yields the
   // page underneath, the way a docked sports broadcast already does.
-  const { pipMode, togglePipMode, exitPip } = usePipMode({
+  const { pipMode, togglePipMode, exitPip, leavePip } = usePipMode({
     bridgeRef,
     setChromeHidden,
     onDetach: () => setPipDocked(true),
     onReattach: () => setPipDocked(false),
+    onStop: () => closePlayerRef.current(),
+    isDocked: docked,
   });
   useWakeReconnect({ bridgeRef, src, snap, activeUrlRef, loadStateRef: mediaLoadRef });
 
@@ -320,7 +323,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     () => roomSnapshot.participants.find((p) => p.id === clientId)?.name ?? "You",
     [roomSnapshot.participants, clientId],
   );
-  const selfColor = settings.harborColor || nameColor(selfName);
+  const selfColor = useSelfIdentity().color ?? nameColor(selfName);
   const playing = snap.status === "playing";
 
   const {
@@ -439,6 +442,10 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     onContinue: goToEpisode,
     onStop: () => closePlayerRef.current(),
   });
+  // What is started from a page plays in Harbor, also when this same player goes on with it.
+  useEffect(() => {
+    if (!src.pipDocked && hasOwnWindow()) void exitPip();
+  }, [src, exitPip]);
   const autoAdvance = useCallback(
     (ep: PlayEpisode | null) => {
       if (ep && gateAdvance(ep)) return;
@@ -539,7 +546,9 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     fileIdx: activeMediaSrc.streamRef?.fileIdx ?? null,
     active: snap.status !== "ended" && (snap.videoWidth <= 0 || isP2pEngine),
   });
-  const { slowLoad, transcodedUrl, sourceError, clearSourceError } = useAutoRetry({
+  const pendingStartRef = useRef<number | null>(null);
+  const { slowLoad, transcodedUrl, sourceError, placeMs, clearSourceError } = useAutoRetry({
+    pendingStartRef,
     bridgeRef,
     src,
     snap,
@@ -550,6 +559,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     inRoom: roomSnapshot.state === "joined",
     debrids,
     selfFrameReadyRef,
+    exitPlayback,
     openPicker,
     engineFailure: genuineFailure,
     isP2pEngine,
@@ -561,6 +571,12 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     activeBaseUrl: liveUrl,
   });
   activeUrlRef.current = isSwitchedActive ? activeMediaSrc.url : (transcodedUrl ?? src.url);
+  // Nobody sees a question in here while the film has its own window. And a small Harbor has no
+  // room for the one about another source.
+  const asks = sourceError != null || (stillPrompt != null && !!src.pipDocked);
+  useEffect(() => {
+    if (asks) void exitPip();
+  }, [asks, exitPip]);
   useEffect(() => {
     const isLive = activeMediaSrc.isLive || !!activeMediaSrc.meta.id?.startsWith("iptv:");
     const isHls = activeMediaSrc.url.includes("/hlsv2/");
@@ -713,7 +729,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     isHost,
     instantPlay: src.autoFired === true,
     captureExitSnapshot,
-    exitPip,
+    exitPip: leavePip,
     castActiveRef: cast.castActiveRef,
     stopCast: cast.stopCast,
     publishState,
@@ -774,8 +790,11 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     await closePlayer();
   }, [src, replacePlayerSrc, closePlayer]);
   const [episodePanelOpen, setEpisodePanelOpen] = useState(false);
-  useLocalBackCapability(true);
+  // While the film has its own window, Harbor shows a page, and "Back" is for that.
+  const takesBack = !src.pipDocked;
+  useLocalBackCapability(takesBack);
   useEffect(() => {
+    if (!takesBack) return;
     const onLocalBack = (e: Event) => {
       e.preventDefault();
       if (dismissChatHistory()) return;
@@ -785,7 +804,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     };
     window.addEventListener("harbor:local-back", onLocalBack);
     return () => window.removeEventListener("harbor:local-back", onLocalBack);
-  }, [backFromPlayer, episodePanelOpen]);
+  }, [backFromPlayer, takesBack, episodePanelOpen]);
 
   const playerNavigation =
     settings.tvNavigation && settings.playerTvNavigation && !screenLocked && !src.pipDocked;
@@ -831,79 +850,16 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     },
   });
 
-  const autoAdvancedRef = useRef(false);
-  const playbackStartedRef = useRef(false);
-  useEffect(() => {
-    autoAdvancedRef.current = false;
-    playbackStartedRef.current = false;
-  }, [src.url]);
-  if (
-    hasPlaybackStartedForStallCheck({
-      status: snap.status,
-      positionSec: getPlaybackPosition(),
-      videoWidth: snap.videoWidth,
-      videoHeight: snap.videoHeight,
-    })
-  ) {
-    playbackStartedRef.current = true;
-  }
-  useEffect(() => {
-    if (snap.status !== "error" || autoAdvancedRef.current) return;
-    if (!src.autoFired || playbackStartedRef.current || src.isLive || inRoom) return;
-    autoAdvancedRef.current = true;
-    if (src.streamRef) markStreamDead(src.streamRef, "load-failed", STUB_TTL_MS);
-    exitPlayback();
-    openPicker(src.meta, src.episode, {
-      autoPlay: true,
-      attempt: (src.attempt ?? 0) + 1,
-      resume: src.resume,
-      queueItemId: src.queueItemId,
-    });
-  }, [snap.status, src, inRoom, exitPlayback, openPicker]);
-
-  // Opt-in: advance to the next stream if this pick hasn't started playing within
-  // 10s (dead addon / stalled source). First-load only — a hard error is already
-  // handled above, and mid-playback buffering is left untouched.
-  const stallSrcRef = useRef(src);
-  stallSrcRef.current = src;
-  useEffect(() => {
-    if (!settings.autoNextStreamOnStall || !src.autoFired || src.isLive || inRoom) return;
-    const timer = window.setTimeout(() => {
-      const currentSnap = snapRef.current;
-      if (
-        autoAdvancedRef.current ||
-        playbackStartedRef.current ||
-        hasPlaybackStartedForStallCheck({
-          status: currentSnap.status,
-          positionSec: getPlaybackPosition(),
-          videoWidth: currentSnap.videoWidth,
-          videoHeight: currentSnap.videoHeight,
-        })
-      ) {
-        return;
-      }
-      const s = stallSrcRef.current;
-      autoAdvancedRef.current = true;
-      if (s.streamRef) markStreamDead(s.streamRef, "load-failed", STUB_TTL_MS);
-      exitPlayback();
-      openPicker(s.meta, s.episode, {
-        autoPlay: true,
-        attempt: (s.attempt ?? 0) + 1,
-        resume: s.resume,
-        queueItemId: s.queueItemId,
-      });
-    }, stallWaitMs(settings.autoNextStreamOnStallSec));
-    return () => window.clearTimeout(timer);
-  }, [
-    src.url,
-    src.isLive,
-    src.autoFired,
-    settings.autoNextStreamOnStall,
-    settings.autoNextStreamOnStallSec,
+  useNextSource({
+    src,
+    snap,
+    snapRef,
     inRoom,
+    nextOnStall: settings.autoNextStreamOnStall,
+    stallWaitSec: settings.autoNextStreamOnStallSec,
     exitPlayback,
     openPicker,
-  ]);
+  });
 
   const [dvrOpen, setDvrOpen] = useState(false);
   const pickAnotherOrGuide = useCallback(() => {
@@ -1429,6 +1385,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     drawMode,
     setDrawMode,
     closePlayer,
+    sourceError,
     returnToPreview: src.sportsDocked === false ? backFromPlayer : undefined,
     playPauseToggle,
     seekStep,
@@ -1563,10 +1520,12 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     acknowledgeResume,
     pendingSeekSec,
     initialSeek,
+    startPaused,
     clearPendingSeek,
     sourceKey,
     resumeReady,
   } = useBridgeLoad({
+    androidSrc: isAndroid() && engine === "mpv" ? activeMediaSrc : undefined,
     bridgeRef,
     inRoomRef,
     isHostRef,
@@ -1578,12 +1537,13 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     episode,
     authKey,
   });
+  pendingStartRef.current = initialSeek ? pendingSeekSec : null;
 
   usePendingSeekApply({
     pendingSeekSec,
     initialSeek,
     sourceKey,
-    startPaused: src.startPaused,
+    startPaused,
     preserveExactPosition: src.startPositionMs != null,
     clearPendingSeek,
     durationSec: snap.durationSec,
@@ -1638,8 +1598,21 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     }
     bridgeRef.current?.destroy();
     bridgeRef.current = null;
-    openPicker(src.meta, src.episode, { autoPlay: false, queueItemId: src.queueItemId });
-  }, [bridgeRef, closePlayer, isLocalSrc, openPicker, src.episode, src.meta, src.queueItemId]);
+    openPicker(src.meta, src.episode, {
+      autoPlay: false,
+      queueItemId: src.queueItemId,
+      startPositionMs: placeMs,
+    });
+  }, [
+    bridgeRef,
+    closePlayer,
+    isLocalSrc,
+    openPicker,
+    placeMs,
+    src.episode,
+    src.meta,
+    src.queueItemId,
+  ]);
   const { variant: streamPillVariant, dismiss: dismissStreamPill } = useStreamPill({
     srcUrl: src.url,
     snap,
@@ -1649,6 +1622,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     slowLoad,
     inRoom,
     streamCheckOpen,
+    sourceFailed: sourceError != null,
   });
 
   const playStreamRef = liveStreamRef ?? src.streamRef;
@@ -1693,7 +1667,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     return () => setSkipSegmentsView([]);
   }, [skipSegments]);
 
-  useMpvEmbed({ engine, embedActive });
+  useMpvEmbed({ engine, embedActive: embedActive && !src.pipDocked });
 
   useSdrBoostGate({
     engine,
@@ -1779,7 +1753,11 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
 
   const retrySource = () => {
     clearSourceError();
-    openPicker(src.meta, src.episode, { autoPlay: true, queueItemId: src.queueItemId });
+    openPicker(src.meta, src.episode, {
+      autoPlay: true,
+      queueItemId: src.queueItemId,
+      startPositionMs: placeMs,
+    });
   };
 
   const onLoaderRetry = useCallback(() => {
@@ -2204,9 +2182,14 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
           error={sourceError}
           onChoose={() => {
             clearSourceError();
-            openPicker(src.meta, src.episode, { autoPlay: false, queueItemId: src.queueItemId });
+            openPicker(src.meta, src.episode, {
+              autoPlay: false,
+              queueItemId: src.queueItemId,
+              startPositionMs: placeMs,
+            });
           }}
           onRetry={retrySource}
+          onLeave={() => void closePlayer()}
         />
       )}
       {!tenFoot && <LeaveConfirmModal />}

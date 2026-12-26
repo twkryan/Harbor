@@ -180,7 +180,6 @@ const settings: Record<string, string> = {
   Any: "Beliebig",
   "Any badges.json link works: a raw gist, Pastebin, or repo file. Broken JSON gets auto-repaired.":
     "Jeder Link zu badges.json funktioniert: eine Gist-Rohdatei, Pastebin oder eine Datei in einem Repository. Fehlerhaftes JSON wird automatisch repariert.",
-  "Any country": "Beliebiges Land",
   "Any genre": "Beliebiges Genre",
   "Any new anime": "Beliebiger neuer Anime",
   "Any new movie": "Beliebiger neuer Film",
@@ -354,7 +353,6 @@ const settings: Record<string, string> = {
   "Check relay": "Relay prüfen",
   Checking: "Wird geprüft",
   "Checking {n} items…": "{n} Elemente werden geprüft…",
-  "Checking…": "Wird geprüft…",
   "Choose a model": "Modell auswählen",
   "Choose an avatar": "Avatar auswählen",
   "Choose file": "Datei auswählen",
@@ -646,8 +644,8 @@ const settings: Record<string, string> = {
     "Heutige Trendfilme, -serien und -Anime von Simkl anzeigen.",
   "Display upcoming episodes from your watching and plan-to-watch lists.":
     "Kommende Folgen aus deinen Listen „Aktuell“ und „Merkliste“ anzeigen.",
-  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Requires the Discord desktop app to be running.":
-    "Zeigt auf deinem Discord-Profil mit Serienposter und Live-Fortschrittsanzeige, was du gerade ansiehst. Dafür muss die Discord-Desktop-App ausgeführt werden.",
+  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Needs the Discord app open on this computer, or a linked Discord account.":
+    "Zeigt auf deinem Discord-Profil mit Serienposter und Live-Fortschrittsanzeige, was du gerade ansiehst. Dafür muss die Discord-App auf diesem Computer geöffnet oder ein Discord-Konto verknüpft sein.",
   "Display your Watching, Plan to Watch, Up Next, and Trending rows on the home screen.":
     "Zeige deine Reihen „Aktuell“, „Merkliste“, „Als Nächstes“ und „Trends“ auf der Startseite an.",
   "Displays the resolution, HDR format and audio (e.g. 4K · Dolby Vision · TrueHD 7.1) under the movie or episode title while playing. Off by default.":
@@ -777,7 +775,6 @@ const settings: Record<string, string> = {
   Fail: "Fehlgeschlagen",
   Failed: "Fehlgeschlagen",
   "Failed to fetch JSON": "JSON konnte nicht abgerufen werden",
-  "Failed: {error}": "Fehlgeschlagen: {error}",
   "Familiar Stremio button order.": "Vertraute Stremio-Schaltflächenanordnung.",
   "Fan-made avatars for personal use. Harbor claims no rights to these characters; they belong to their creators and studios, shown here under fair use. Every one is optimized down to a tiny WebP.":
     "Von Fans erstellte Avatare für den persönlichen Gebrauch. Harbor beansprucht keine Rechte an diesen Figuren; sie gehören ihren Urhebern und Studios und werden hier im Rahmen der zulässigen Nutzung gezeigt. Alle wurden auf winzige WebP-Dateien optimiert.",
@@ -1569,7 +1566,6 @@ const settings: Record<string, string> = {
   "Play mode": "Wiedergabemodus",
   "Play trailers in the hero": "Trailer im hervorgehobenen Bereich abspielen",
   Playback: "Wiedergabe",
-  Player: "Player",
   "Player & quality": "Player und Qualität",
   "Player engine": "Player-Engine",
   "Player freezes after the second episode autoplays":
@@ -1594,7 +1590,6 @@ const settings: Record<string, string> = {
   Popular: "Beliebt",
   "Popular · AIO": "Beliebt · AIO",
   Port: "Port",
-  Position: "Position",
   Poster: "Poster",
   "Poster card style": "Stil der Posterkarten",
   "Poster image quality": "Posterbildqualität",
@@ -2080,7 +2075,6 @@ const settings: Record<string, string> = {
   "Source:": "Quelle:",
   "Source: {code}. About 200 lines of JavaScript, no dependencies. Read it before deploying if you want to know what runs.":
     "Quelle: {code}. Etwa 200 Zeilen JavaScript, keine Abhängigkeiten. Lies den Quellcode vor der Bereitstellung, wenn du wissen möchtest, was ausgeführt wird.",
-  Sources: "Quellen",
   "Speed down": "Verlangsamen",
   "Speed playback up by 0.25x.": "Wiedergabegeschwindigkeit um 0,25 erhöhen.",
   "Speed test": "Geschwindigkeitstest",
@@ -2586,6 +2580,8 @@ const settings: Record<string, string> = {
   "Working…": "Wird verarbeitet…",
   Worse: "Schlechter",
   "Wrong year": "Falsches Jahr",
+  "Your logins for Harbor, Nuvio, trackers, music and media servers, and your API and debrid keys.":
+    "Deine Anmeldungen bei Harbor, Nuvio, Trackern, Musik- und Medienservern sowie deine API- und Debrid-Schlüssel.",
   "Xtream credentials were left out of this backup.":
     "Xtream-Anmeldedaten wurden in dieser Sicherung ausgelassen.",
   "YOUR FILTERS": "DEINE FILTER",

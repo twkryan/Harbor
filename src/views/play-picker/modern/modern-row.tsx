@@ -113,6 +113,7 @@ export const ModernRow = memo(function ModernRow({
     <li
       data-row=""
       data-tv-nav-cell=""
+      data-tv-nav-line=""
       data-failed={failed ? "" : undefined}
       onPointerEnter={failed ? undefined : intent.soon}
       onPointerLeave={intent.cancel}
@@ -248,6 +249,7 @@ export const ModernRow = memo(function ModernRow({
         <button
           type="button"
           data-play=""
+          data-tv-line-main=""
           onClick={play}
           aria-label={failed ? `${label}. ${t("Unavailable, try another.")}` : label}
           title={wholeNames ? undefined : (file ?? (words.join("\n") || undefined))}

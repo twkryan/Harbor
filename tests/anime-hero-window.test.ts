@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { heroSlideIndices } from "../src/components/anime-hero/slide-window";
+import { recentFailures } from "../src/lib/recent-failures";
 import { flushPromises, hookHarness } from "./helpers/hook-harness";
 
 test("an expanding Anime carousel shares pending logos and keeps the result for the current slide", async () => {
@@ -19,6 +20,7 @@ test("an expanding Anime carousel shares pending logos and keeps the result for 
       "@/lib/providers/anime-format": {},
       "@/lib/providers/anime-hero-art-static": {},
       "@/lib/providers/tmdb/tmdb-image-lang": { imageLangParam: () => "en" },
+      "@/lib/recent-failures": { recentFailures },
     },
     { localStorage: { getItem: () => null, setItem() {} } },
   );

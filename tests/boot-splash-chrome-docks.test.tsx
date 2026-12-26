@@ -67,6 +67,13 @@ function dependencies(options: Options): Record<string, unknown> {
       useBigPictureEntry: () => ({ offer: false, label: "", open: noop }),
     },
     "@/chrome/sidebar/profile-chip": { ProfileChip: Nothing },
+    "@/chrome/sidebar/use-sidebar-room": {
+      useSidebarRoom: () => ({ room: options.collapsed ? "strip" : "open", harborMenu: false }),
+    },
+    "./use-hybrid-title-bar": { useHybridTitleBar: () => false },
+    "@/themes/harbor/menu-kinds": {},
+    "@/themes/harbor/use-menu-hello": { useMenuHello: () => null },
+    "@/themes/harbor/use-menu-plate": { useMenuPlate: () => {} },
     "@/chrome/sidebar/collapse-toggle": { CollapseToggle: Nothing },
     "@/chrome/sidebar/big-picture-entry": { SidebarBigPictureEntry: Nothing },
     "@/chrome/nav-overflow-entry": {},
@@ -75,7 +82,7 @@ function dependencies(options: Options): Record<string, unknown> {
     "@/lib/config/endpoints": { HARBOR_BUGS_BASE: "https://example.invalid" },
     "@/lib/platform": { isAndroid: () => options.android ?? false },
     "@/lib/context-menu": {
-      useContextMenu: () => ({ open: noop }),
+      useContextMenu: () => ({ open: noop, state: null }),
       useContextMenuActions: () => ({ open: noop }),
     },
     "@/lib/fullscreen-state": { toggleWindowFullscreen: noop },
@@ -137,7 +144,9 @@ function dependencies(options: Options): Record<string, unknown> {
     },
     // Relative imports of the sidebar, the top bar and Midnight's top nav.
     "./kids-sidebar-doodles": { KidsSidebarDoodles: Nothing },
-    "./context-page-navigation": { useSidebarNavigation: () => ({ entries: [] }) },
+    "./context-page-navigation": {
+      useSidebarNavigation: () => ({ entries: [], customization: { order: [] } }),
+    },
     "./window-control-button": { WindowControlButton: Nothing, WindowControlGlyph: Nothing },
     "../runtime": { useRuntime: () => ({ lite: false, navShrink: false }) },
     "../nav-scroll": { isPageScroller: () => false, pageScrollTop: () => 0 },

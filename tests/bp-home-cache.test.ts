@@ -2,6 +2,7 @@ import { flushPromises, hookHarness } from "./helpers/hook-harness";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./_indexeddb-stub";
+import { recentFailures } from "../src/lib/recent-failures";
 import {
   bpHomeCacheSave,
   bpHomeCacheLoad,
@@ -52,14 +53,18 @@ test("paginated shelves persist data without the live callback", async () => {
   assert.deepEqual(structuredClone(snapshot?.rows), [row]);
 });
 
-test("Big Picture drops old shelves immediately when policy or authentication changes", async () => {
+test("Big Picture drops all old shelves when the policy changes, and those of the account when it does", async () => {
   const settings = { hideContent: { adult: false } };
   let authKey = "first";
+  let account = "one";
   let offline = false;
   const keys: string[] = [];
   const snapshot = { rows: [{ key: "startup", metas: [] }], hero: [] };
   const h = hookHarness("src/views/big-picture/use-bp-catalog.ts", "useBpCatalog", {
-    "@/lib/active-profile-id": { activeProfileId: () => "profile" },
+    "@/lib/active-profile-id": {
+      activeProfileId: () => "profile",
+      whoIsThere: () => `profile|nuvio.v2.${account}.slot.1`,
+    },
     "@/lib/providers/tmdb/tmdb-client": { effectiveTmdbLanguage: () => "en" },
     "@/lib/auth": { useAuth: () => ({ authKey }) },
     "@/lib/settings": { useSettings: () => ({ settings }) },
@@ -68,10 +73,19 @@ test("Big Picture drops old shelves immediately when policy or authentication ch
         if (offline) throw new Error("offline");
         return { rows: [{ key: "live", metas: [] }], hero: [] };
       },
-      mergeRows: (rows: unknown[]) => rows,
+      isStreamingServiceRow: () => false,
+      mergeRows: (rows: unknown[], addons: unknown[]) => [...rows, ...addons],
     },
-    "@/views/anime": {},
-    "@/lib/addons": { loadAddonRows: async () => [] },
+    "@/views/anime": { isAnimeRow: () => false },
+    "@/lib/addon-store": {
+      installedAddonsOwner: () => "nuvio-1",
+      subscribeInstalledAddons: () => () => {},
+    },
+    "@/lib/recent-failures": { recentFailures },
+    "@/lib/addons": {
+      loadAddonRows: async (auth: string) =>
+        offline ? [] : [{ key: account === "one" ? "of-" + auth : "other-account", metas: [] }],
+    },
     "@/lib/home-customization": { applyHomeRowCustomization: (rows: unknown[]) => rows },
     "@/lib/anime-hide": { useHideAnimeRows: (rows: unknown[]) => rows },
     "./use-bp-extra-rows": { useBpExtraRows: () => ({ before: [], after: [] }) },
@@ -85,27 +99,37 @@ test("Big Picture drops old shelves immediately when policy or authentication ch
       bpHomeCacheSave: async () => {},
     },
   });
-  assert.equal(h.render().rows[0].key, "startup");
+  const shown = () => h.render().rows.map((row: { key: string }) => row.key);
+  assert.deepEqual(shown(), ["startup"]);
   await flushPromises();
-  assert.equal(h.render().rows[0].key, "live");
+  assert.deepEqual(shown(), ["live", "of-first"]);
   settings.hideContent.adult = true;
-  assert.deepEqual(h.render().rows, []);
+  assert.deepEqual(shown(), []);
   assert.notEqual(keys[0], keys[1]);
   await flushPromises();
-  assert.equal(h.render().rows[0].key, "live");
-  offline = true;
+  assert.deepEqual(shown(), ["live", "of-first"]);
   authKey = "second";
-  assert.deepEqual(h.render().rows, []);
+  assert.deepEqual(shown(), ["live"], "nothing of the account before");
   assert.equal(keys[1], keys[2]);
   await flushPromises();
+  assert.deepEqual(shown(), ["live", "of-second"]);
+
+  account = "two";
+  assert.deepEqual(shown(), ["live"], "the same Nuvio slot on another account has its own rows");
+  await flushPromises();
+  assert.deepEqual(shown(), ["live", "other-account"]);
+
+  offline = true;
+  settings.hideContent.adult = false;
+  h.render();
+  await flushPromises();
   const failure = h.render();
-  assert.equal(failure.failed, true);
-  assert.equal(failure.loading, false);
+  assert.deepEqual([failure.rows, failure.failed, failure.loading], [[], true, false]);
   offline = false;
   failure.retry();
   h.render();
   await flushPromises();
-  assert.equal(h.render().rows[0].key, "live");
+  assert.deepEqual(shown(), ["live", "other-account"]);
   assert.equal(h.render().failed, false);
   h.unmount();
 });

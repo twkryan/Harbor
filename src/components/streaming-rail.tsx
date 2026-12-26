@@ -15,7 +15,7 @@ export function StreamingRail({
   if (services.length === 0) return null;
 
   return (
-    <Row title={title} min={172} shape="service" alwaysActive>
+    <Row title={title} min={172} shape="service" scrollKey="home:streaming" alwaysActive>
       {services.map((svc) => (
         <ServiceTile key={svc} service={svc} onOpen={() => openService(svc)} />
       ))}

@@ -8,12 +8,14 @@ import { BrandTiles } from "@/components/brand-tiles";
 import { DiscoveryQueueCta } from "@/components/discovery-queue-cta";
 import { TopPeopleCta } from "@/components/top-people-cta";
 import { FeaturedBanner } from "@/components/featured-banner";
+import { NothingCame } from "@/components/nothing-came";
 import { AwardTiles } from "@/components/award-tiles";
 import { GenreTiles } from "@/components/genre-tiles";
 import { LanguageTiles } from "@/components/language-tiles";
 import { CountryTiles } from "@/components/country-tiles";
 import { ScrollRootContext } from "@/components/row";
 import type { Meta } from "@/lib/cinemeta";
+import { addonOnlyMetadata } from "@/lib/metadata-policy";
 import { useHideAnime, useHideAnimeMetas, useHideAnimeSlides } from "@/lib/anime-hide";
 import { metaLooksAnime, useDetectedAnimeVersion } from "@/lib/anime-detect";
 import { fetchCriticsPickList, getPool, selectDailyRows, type FeedItem } from "@/lib/feed";
@@ -28,13 +30,14 @@ import { prewarmExternalWatched, subscribeExternalWatched } from "@/lib/feed/ext
 import { getStore, subscribe as subscribeTaste } from "@/lib/discover/store";
 import { getDownvotedIds, getUpvotedIds, subscribePrefs } from "@/lib/feed/preferences";
 import { recentlyPlayed, subscribePlayback, watchTitleKey } from "@/lib/playback-history";
-import { useSettings } from "@/lib/settings";
+import { useTmdbPageSettings } from "@/lib/tmdb-page-settings";
 import { useContentDrag } from "@/lib/window-drag";
 import { useScrollMemory } from "@/lib/view";
 import { CuratedListRow } from "@/components/curated-list-row";
 import { CuratedListTiles } from "@/components/curated-list-tiles";
 import { REGISTRY_LATEST_LIST_ID } from "@/lib/film-registry/inductions";
 import { Rail } from "./discover/discover-rail";
+import { rowCanBeOpened } from "./discover/keyed-rows";
 import { useDedupedRows } from "./discover/use-deduped-rows";
 import { ANCHOR_AWARDS, ANCHOR_TOP_RATED } from "@/lib/feed/daily-rows-anchors";
 import { CatalogCustomizeBar } from "@/components/catalog/customize-bar";
@@ -90,12 +93,14 @@ export function Discover({ active = true }: { active?: boolean }) {
   const scrollRef = useRef<HTMLElement>(null);
   useScrollMemory("discover", scrollRef, active, false, { rowsArriveLater: true });
 
-  const { settings } = useSettings();
+  const settings = useTmdbPageSettings();
   const contentDrag = useContentDrag();
   const t = useT();
   const pageRows = usePageRows("discover");
   const [feat, setFeat] = useState<FeaturedResult>({ featured: [], reserve: [], pool: [] });
   const [featReady, setFeatReady] = useState(false);
+  const [allAsked, setAllAsked] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const featured = feat.featured;
   const poolRef = useRef<FeaturedItem[]>([]);
   poolRef.current = feat.pool;
@@ -130,6 +135,7 @@ export function Discover({ active = true }: { active?: boolean }) {
     let cancelled = false;
     let full = false;
     setFeatReady(false);
+    setAllAsked(false);
     setFeat({ featured: [], reserve: [], pool: [] });
     const fastDone = buildFeaturedFast(settings.tmdbKey, settings)
       .then((r) => {
@@ -157,6 +163,7 @@ export function Discover({ active = true }: { active?: boolean }) {
       } catch {
         // A failed enrichment must not discard usable fast results.
       }
+      if (!cancelled) setAllAsked(true);
     });
     return () => {
       cancelled = true;
@@ -168,16 +175,19 @@ export function Discover({ active = true }: { active?: boolean }) {
     settings.region,
     settings.feedLocaleBias,
     settings.preferredLanguages,
+    attempt,
   ]);
 
   useEffect(() => {
     let cancelled = false;
     const hidden = new Set<string>([...getDownvotedIds(), ...getUpvotedIds()]);
-    getPool(settings.tmdbKey).then(async (p) => {
-      if (cancelled) return;
-      const { filterQueuePool } = await import("@/lib/feed/skipped");
-      setQueue(filterQueuePool(p).filter((it) => !hidden.has(it.meta.id)));
-    });
+    getPool(settings.tmdbKey)
+      .then(async (p) => {
+        if (cancelled) return;
+        const { filterQueuePool } = await import("@/lib/feed/skipped");
+        setQueue(filterQueuePool(p).filter((it) => !hidden.has(it.meta.id)));
+      })
+      .catch(() => {});
     fetchCriticsPickList(settings.tmdbKey, settings).then(
       (list) => !cancelled && setCriticsPickList(list.filter((x) => !hidden.has(x.id))),
     );
@@ -191,6 +201,7 @@ export function Discover({ active = true }: { active?: boolean }) {
     settings.preferredLanguages,
     settings.tmdbLanguage,
     tasteVersion,
+    attempt,
   ]);
 
   useEffect(() => {
@@ -295,7 +306,14 @@ export function Discover({ active = true }: { active?: boolean }) {
     epochRef.current += 1;
     setEpoch(epochRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowSig, settings.tmdbKey, settings.region, settings.streaming, settings.tmdbLanguage]);
+  }, [
+    rowSig,
+    settings.tmdbKey,
+    settings.region,
+    settings.streaming,
+    settings.tmdbLanguage,
+    attempt,
+  ]);
 
   useEffect(() => {
     if (!active) return;
@@ -314,7 +332,7 @@ export function Discover({ active = true }: { active?: boolean }) {
       const next = cur + 1;
       const myEpoch = epoch;
       railLoadingRef.current[railId] = true;
-      def
+      return def
         .fetch(next)
         .then((list) => {
           if (epochRef.current !== myEpoch) return;
@@ -416,6 +434,12 @@ export function Discover({ active = true }: { active?: boolean }) {
     );
   }, [shownSurprisePool, featured, criticsPick]);
 
+  const featLoading = !featReady || (feat.pool.length === 0 && !allAsked);
+  const nothingCame =
+    !featLoading &&
+    feat.pool.length === 0 &&
+    Object.values(rails).every((list) => list.length === 0) &&
+    !addonOnlyMetadata();
   const featuredLeads =
     visibleRails[0]?.key === "section-featured" &&
     (!pageRows.editMode || editRails[0]?.key === "section-featured");
@@ -429,12 +453,13 @@ export function Discover({ active = true }: { active?: boolean }) {
   );
 
   const renderRow = (item: RowItem) => {
+    if (!rowCanBeOpened(item.key, settings.tmdbKey)) return null;
     const renamed = item.key in pageRows.custom.renamed ? item.title : undefined;
     switch (item.key) {
       case "section-featured":
         return (
           <div key={item.key} className="relative">
-            <FeaturedBanner items={featReady ? shownFeatured : []} />
+            <FeaturedBanner items={featReady ? shownFeatured : []} loading={featLoading} />
             {featuredLeads && (
               <div data-hero-customize className="absolute end-0 bottom-4 z-10">
                 {customizeBar}
@@ -452,7 +477,7 @@ export function Discover({ active = true }: { active?: boolean }) {
                 : ""
             }`}
           >
-            <SurpriseMe pool={shownSurprisePool} />
+            <SurpriseMe pool={shownSurprisePool} loading={!featReady} />
           </div>
         );
       case "section-voyage":
@@ -474,19 +499,19 @@ export function Discover({ active = true }: { active?: boolean }) {
       case "special:languages":
         return <LanguageTiles title={renamed} />;
       case "special:collections":
-        return settings.tmdbKey ? <CollectionsRow title={renamed} /> : null;
+        return <CollectionsRow title={renamed} />;
       case "special:critics":
         return criticsPick && !(hideAnime && metaLooksAnime(criticsPick)) ? (
           <CriticsPick meta={criticsPick} title={renamed} />
         ) : null;
       case "special:studios":
-        return settings.tmdbKey ? <BrandTiles kind="studio" title={renamed} /> : null;
+        return <BrandTiles kind="studio" title={renamed} />;
       case "special:awards":
         return <AwardTiles title={renamed} />;
       case "special:countries":
-        return settings.tmdbKey ? <CountryTiles title={renamed} /> : null;
+        return <CountryTiles title={renamed} />;
       case "special:networks":
-        return settings.tmdbKey ? <BrandTiles kind="network" title={renamed} /> : null;
+        return <BrandTiles kind="network" title={renamed} />;
       case "special:people":
         return <TopPeopleCta title={renamed} />;
       default:
@@ -515,6 +540,13 @@ export function Discover({ active = true }: { active?: boolean }) {
         <ScrollRootContext.Provider value={scrollRef}>
           <div {...contentDrag} data-context-page-background className="flex flex-col gap-14">
             {!featuredLeads && <div className="flex justify-end">{customizeBar}</div>}
+
+            {nothingCame && (
+              <NothingCame
+                title={t("Couldn't load your catalogs")}
+                onRetry={() => setAttempt((n) => n + 1)}
+              />
+            )}
 
             {pageRows.editMode
               ? editRails.map((item) => {

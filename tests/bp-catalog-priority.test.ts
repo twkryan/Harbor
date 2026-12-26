@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hookHarness, flushPromises } from "./helpers/hook-harness";
 import { applyPageRows, orderedRowKeys } from "../src/lib/page-rows";
-import { upsertOrdered } from "../src/lib/progressive-rows";
+import { upsertOrdered, withoutRepeats } from "../src/lib/progressive-rows";
+import { recentFailures } from "../src/lib/recent-failures";
 import * as loader from "../src/views/anime/load-anime-rows";
 const { loadAnimeRows } = loader;
 
@@ -227,7 +228,8 @@ function fixture(batch = true, missing = "", delayed = "", kind = "movies") {
       "@/lib/list-pager": {},
       "@/lib/page-collection-rows": { useCollectionRowsForPage: () => [] },
       "@/lib/page-rows": { loadPageRows: () => custom, applyPageRows, orderedRowKeys },
-      "@/lib/progressive-rows": { upsertOrdered, withTimeout: passthrough },
+      "@/lib/progressive-rows": { upsertOrdered, withoutRepeats, withTimeout: passthrough },
+      "@/lib/recent-failures": { recentFailures },
       "@/lib/playback-history": { recentlyPlayed: () => [] },
       "@/lib/settings": { useSettings: () => ({ settings: { tmdbKey: "fixture", region: "US" } }) },
       "./bp-top10-feed": { useBpTop10Feed: () => {} },

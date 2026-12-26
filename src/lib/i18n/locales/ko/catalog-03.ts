@@ -485,7 +485,6 @@ const catalog03: Record<string, string> = {
   "Discord posts a message to a channel whenever Harbor pings it. Takes about a minute to set up.":
     "Harbor가 신호를 보낼 때마다 Discord가 채널에 메시지를 게시합니다. 설정에는 약 1분이 걸립니다.",
   "Discord webhook URL": "Discord 웹후크 URL",
-  Discover: "인기 콘텐츠 찾기",
   "Discover more": "더 찾아보기",
   "Discovery Queue": "발견 대기열",
   "Dismiss all": "모두 닫기",
@@ -517,8 +516,8 @@ const catalog03: Record<string, string> = {
     "오늘 인기 있는 영화, TV 시리즈 및 애니메이션을 Simkl에서 표시합니다.",
   "Display upcoming episodes from your watching and plan-to-watch lists.":
     "시청 중 및 시청 예정 목록의 공개 예정 에피소드를 표시합니다.",
-  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Requires the Discord desktop app to be running.":
-    "시청 중인 콘텐츠를 포스터와 실시간 진행률 표시줄과 함께 Discord 프로필에 표시합니다. Discord 데스크톱 앱이 실행 중이어야 합니다.",
+  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Needs the Discord app open on this computer, or a linked Discord account.":
+    "시청 중인 콘텐츠를 포스터와 실시간 진행률 표시줄과 함께 Discord 프로필에 표시합니다. 이 컴퓨터에서 Discord 앱이 열려 있거나 Discord 계정이 연결되어 있어야 합니다.",
   "Display your Watching, Plan to Watch, Up Next, and Trending rows on the home screen.":
     "홈 화면에 시청 중, 시청 예정, 다음 에피소드 및 인기 급상승 행을 표시합니다.",
   "Displays the resolution, HDR format and audio (e.g. 4K · Dolby Vision · TrueHD 7.1) under the movie or episode title while playing. Off by default.":
