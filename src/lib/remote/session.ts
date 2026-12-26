@@ -124,13 +124,17 @@ function clearStickyMedia() {
   sticky = null;
 }
 
+// Keep the displayed pause action and legacy toggle commands consistent through buffering.
+function remotePlaying(b: RemotePlaybackBinding): boolean {
+  if (b.castDevice) return b.castPlaying;
+  const status = b.snap.status;
+  return status === "playing" || status === "loading" || status === "ready";
+}
+
 function rememberStickyFromBinding(b: RemotePlaybackBinding) {
   if (!b.src) return;
   const casting = !!b.castDevice;
-  const status = b.snap.status;
-  const playing = casting
-    ? b.castPlaying
-    : status === "playing" || status === "loading" || status === "ready";
+  const playing = remotePlaying(b);
   sticky = {
     mediaId: b.src.meta.id,
     mediaTitle: remoteMediaTitle(b.src),
@@ -348,12 +352,7 @@ function buildRemoteSnapshotInner(positionSec?: number): RemoteSnapshot {
   }
 
   const casting = !!b.castDevice;
-  const status = b.snap.status;
-  // Treat loading/ready as playing so remote doesn't flash paused between
-  // buffer stalls / episode loads.
-  const playing = casting
-    ? b.castPlaying
-    : status === "playing" || status === "loading" || status === "ready";
+  const playing = remotePlaying(b);
   const pos = casting ? b.castPositionSec || positionSec || 0 : (positionSec ?? b.snap.positionSec);
   const target: RemoteTarget = casting
     ? {
@@ -418,7 +417,10 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
         notify();
         return;
       }
+      const field = typeof document !== "undefined" ? document.activeElement : null;
+      const activateField = command.key === "select" && field?.hasAttribute("data-search-nav-mode");
       injectHostNav(command.key);
+      if (activateField && document.activeElement === field && armFocusedTextEntry()) notify();
       return;
     }
     case "setText": {
@@ -445,6 +447,7 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
         );
         if (el) {
           tvFocus(el);
+          if (el.hasAttribute("data-search-nav-mode")) injectHostNav("select");
           return;
         }
         if (tries++ < 10) window.setTimeout(focusSearchField, 70);
@@ -545,7 +548,7 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
     }
     case "togglePlayback": {
       if (!b) return;
-      const playing = b.castDevice ? b.castPlaying : b.snap.status === "playing";
+      const playing = remotePlaying(b);
       if (b.castDevice) {
         if (playing) await b.pauseCast();
         else await b.playCast();

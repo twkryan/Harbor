@@ -54,10 +54,15 @@ const CHEVRONS: Array<{ dir: Dir; rotate: number; pos: string; nudge: string }> 
   {
     dir: "left",
     rotate: 270,
-    pos: "inset-y-0 start-[10%] my-auto h-max",
+    pos: "inset-y-0 left-[10%] my-auto h-max",
     nudge: "translateX(-5px)",
   },
-  { dir: "right", rotate: 90, pos: "inset-y-0 end-[10%] my-auto h-max", nudge: "translateX(5px)" },
+  {
+    dir: "right",
+    rotate: 90,
+    pos: "inset-y-0 right-[10%] my-auto h-max",
+    nudge: "translateX(5px)",
+  },
 ];
 
 export function DpadRemote() {
@@ -173,13 +178,13 @@ export function DpadRemote() {
 
   return (
     <div
-      className="flex h-full flex-col items-center justify-center gap-4 px-5 pt-3"
+      className="flex h-full flex-col items-center justify-center-safe gap-4 landscape:min-[600px]:grid landscape:min-[600px]:grid-cols-2 landscape:min-[600px]:grid-rows-[auto_auto_auto] landscape:min-[600px]:justify-items-center landscape:min-[600px]:gap-y-2 overflow-y-auto overscroll-contain px-5 pt-3"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)" }}
     >
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        className="flex items-center gap-2 text-[13.5px] font-semibold transition-opacity active:opacity-60"
+        className="flex items-center gap-2 landscape:min-[600px]:col-start-1 landscape:min-[600px]:row-start-1 text-[13.5px] font-semibold transition-opacity active:opacity-60"
       >
         <Monitor
           size={15}
@@ -192,7 +197,7 @@ export function DpadRemote() {
         <ChevronDown size={15} strokeWidth={2.4} className="text-ink-subtle" />
       </button>
 
-      <div className="relative aspect-square w-full max-w-[300px] select-none">
+      <div className="relative aspect-square w-full max-w-[clamp(180px,100dvh_-_400px,300px)] shrink-0 touch-none select-none landscape:min-[600px]:col-start-1 landscape:min-[600px]:row-start-2 landscape:min-[600px]:row-span-2 landscape:min-[600px]:max-w-[clamp(160px,100dvh_-_160px,280px)]">
         <div className="absolute inset-0 overflow-hidden rounded-full shadow-[inset_0_0_0_1.5px_var(--color-edge-soft)]">
           {SEGMENTS.map(({ dir, clip, fill }) => (
             <button
@@ -285,7 +290,7 @@ export function DpadRemote() {
         </button>
       </div>
 
-      <div className="flex w-full max-w-[352px] items-center justify-between px-2">
+      <div className="flex w-full max-w-[352px] landscape:min-[600px]:col-start-2 landscape:min-[600px]:row-start-1 items-center justify-between px-2">
         <Util label={t("Speed & sleep")} onPress={() => setSpeedOpen(true)}>
           <RemoteIcon name="sleep_timer" size={24} />
         </Util>
@@ -310,11 +315,11 @@ export function DpadRemote() {
         </Util>
       </div>
 
-      <div className="h-px w-full max-w-[352px] bg-edge-soft/60" />
+      <div className="h-px w-full max-w-[352px] bg-edge-soft/60 landscape:min-[600px]:hidden" />
 
       <div
         ref={pagerRef}
-        className="flex w-full max-w-[360px] snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [touch-action:pan-x] [&::-webkit-scrollbar]:hidden"
+        className="flex w-full max-w-[360px] landscape:min-[600px]:col-start-2 landscape:min-[600px]:row-start-2 shrink-0 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [touch-action:manipulation] [&::-webkit-scrollbar]:hidden"
       >
         <Pane>
           <div className="flex w-full justify-around">
@@ -345,7 +350,7 @@ export function DpadRemote() {
             <Circle
               label={playing ? t("Pause") : t("Play")}
               big
-              onPress={() => sendCommand({ action: "togglePlayback" })}
+              onPress={() => sendCommand({ action: playing ? "pause" : "play" })}
             >
               {playing ? (
                 <RemoteIcon name="pause" size={32} />
@@ -423,7 +428,7 @@ export function DpadRemote() {
         </Pane>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 landscape:min-[600px]:col-start-2 landscape:min-[600px]:row-start-3">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
