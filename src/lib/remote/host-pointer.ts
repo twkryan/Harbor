@@ -42,6 +42,9 @@ export function handleRemotePointer(command: RemotePointerCommand, clientId: num
   }
   pointer.owner = clientId;
   if (command.phase === "show") return positionPointer();
+  const activity = new Event("harbor:user-activity", { cancelable: true });
+  window.dispatchEvent(activity);
+  if (activity.defaultPrevented) return;
   const hidden =
     document.documentElement.hasAttribute("data-player-chrome-mounted") &&
     !document.documentElement.hasAttribute("data-player-chrome-visible");

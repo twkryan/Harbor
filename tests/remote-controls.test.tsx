@@ -365,6 +365,11 @@ test("host pointer moves relative to the viewport and taps the hit target only",
     assert.equal(activity, 2);
     await dispatchRemoteCommand({ action: "pause" });
     assert.equal(activity, 3);
+    window.addEventListener("harbor:user-activity", (event) => event.preventDefault(), {
+      once: true,
+    });
+    await dispatchRemoteCommand({ action: "pointer", phase: "tap" }, 7);
+    assert.equal(clicks, 1);
     button.style.opacity = "0";
     await dispatchRemoteCommand({ action: "pointer", phase: "tap" }, 7);
     assert.equal(clicks, 1);
