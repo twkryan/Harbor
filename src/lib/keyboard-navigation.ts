@@ -2198,7 +2198,10 @@ export function dispatchTvNav(
   source: "phone" | "gamepad" = "gamepad",
 ): void {
   hasTvNavigationIntent = true;
-  window.dispatchEvent(new Event("harbor:user-activity"));
+  // Let the screensaver consume the wake gesture before navigating behind it.
+  const activity = new Event("harbor:user-activity", { cancelable: true });
+  window.dispatchEvent(activity);
+  if (activity.defaultPrevented) return;
   // The phone follows the focus ring, independent of the gamepad cursor.
   if (source === "phone") hoveredEl = null;
   const contextLayer = navigationSurfaces("context")[0];
