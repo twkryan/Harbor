@@ -85,8 +85,10 @@ test("phone down shows focus and stops at the last visible row with TV keys off"
 });
 
 test("touchpad tracks the release position, cancellation and immediate taps", async () => {
-  const keys: string[] = [];
-  const ui = await renderElement(<TouchpadSurface onNav={(key) => keys.push(key)} />);
+  const gestures: unknown[] = [];
+  const ui = await renderElement(
+    <TouchpadSurface onPointerCommand={(cmd) => gestures.push(cmd)} />,
+  );
   try {
     const pad = document.querySelector<HTMLElement>('[role="application"]')!;
     pad.setPointerCapture = () => {
@@ -103,12 +105,15 @@ test("touchpad tracks the release position, cancellation and immediate taps", as
       );
     await send("pointerdown");
     await send("pointercancel");
-    assert.deepEqual(keys, []);
+    assert.deepEqual(gestures, []);
     await send("pointerdown");
     await send("pointerup", 3, 26);
     await send("pointerdown");
     await send("pointerup", 2, 1);
-    assert.deepEqual(keys, ["down", "select"]);
+    assert.deepEqual(gestures.splice(0), [
+      { action: "pointer", phase: "move", dx: 3, dy: 26 },
+      { action: "pointer", phase: "tap" },
+    ]);
     await send("pointerdown");
     await send("pointermove", 0, -50, 2);
     await send("lostpointercapture");
@@ -122,7 +127,13 @@ test("touchpad tracks the release position, cancellation and immediate taps", as
     await send("pointerup", 5, -42);
     await send("pointerdown");
     await send("pointerup", 18, 0);
-    assert.deepEqual(keys, ["down", "select", "right", "right", "left", "up"]);
+    assert.deepEqual(gestures, [
+      { action: "pointer", phase: "move", dx: 67, dy: 4 },
+      { action: "pointer", phase: "move", dx: 15, dy: -2 },
+      { action: "pointer", phase: "move", dx: -44, dy: 5 },
+      { action: "pointer", phase: "move", dx: 5, dy: -42 },
+      { action: "pointer", phase: "move", dx: 18, dy: 0 },
+    ]);
   } finally {
     await ui.unmount();
   }
@@ -260,8 +271,10 @@ test("phone down from the hero stays on the next shelf even if a later shelf is 
 });
 
 test("active touchpad transport pauses through the shared mobile connection", async () => {
+  commands.length = 0;
   const ui = await renderElement(<RemoteApp active onHome={() => {}} />);
   try {
+    assert.deepEqual(commands.at(-1), { action: "pointer", phase: "show" });
     const button = document.querySelector<HTMLButtonElement>(
       "[data-remote-transport] [data-tv-initial-focus]",
     );
@@ -273,6 +286,7 @@ test("active touchpad transport pauses through the shared mobile connection", as
   } finally {
     await ui.unmount();
   }
+  assert.deepEqual(commands.at(-1), { action: "pointer", phase: "hide" });
 });
 
 test("inactive touchpad tab never takes focus when playback starts", async () => {
@@ -298,5 +312,54 @@ test("select activates a navigation-only text field in one press", async () => {
     assert.equal(field.hasAttribute("data-remote-text-active"), true);
   } finally {
     field.remove();
+  }
+});
+
+test("host pointer moves relative to the viewport and taps the hit target only", async () => {
+  const button = document.createElement("button");
+  document.body.append(button);
+  let clicks = 0;
+  let activity = 0;
+  const wake = () => activity++;
+  window.addEventListener("harbor:controller-activity", wake);
+  button.onclick = () => {
+    clicks++;
+  };
+  const hit = document.elementFromPoint;
+  const points: number[][] = [];
+  document.elementFromPoint = (x, y) => {
+    points.push([x, y]);
+    return button;
+  };
+  try {
+    await dispatchRemoteCommand({ action: "pointer", phase: "show" }, 7);
+    const cursor = document.querySelector<HTMLElement>("[data-remote-pointer]");
+    assert.ok(cursor);
+    const initialPosition = cursor.style.transform;
+    assert.equal(cursor.style.pointerEvents, "none");
+    await dispatchRemoteCommand({ action: "pointer", phase: "move", dx: 12, dy: -4 }, 7);
+    assert.notEqual(cursor.style.transform, initialPosition);
+    await dispatchRemoteCommand({ action: "pointer", phase: "hide" }, 8);
+    await dispatchRemoteCommand({ action: "pointer", phase: "tap" }, 7);
+    assert.deepEqual(points.at(-1), [window.innerWidth / 2 + 24, window.innerHeight / 2 - 8]);
+    assert.equal(clicks, 1);
+    assert.equal(activity, 2);
+    await dispatchRemoteCommand({ action: "pause" });
+    assert.equal(activity, 3);
+    button.style.opacity = "0";
+    await dispatchRemoteCommand({ action: "pointer", phase: "tap" }, 7);
+    assert.equal(clicks, 1);
+    button.style.opacity = "";
+    button.disabled = true;
+    await dispatchRemoteCommand({ action: "pointer", phase: "move", dx: -99999, dy: 99999 }, 7);
+    await dispatchRemoteCommand({ action: "pointer", phase: "tap" }, 7);
+    assert.deepEqual(points.at(-1), [0, window.innerHeight - 1]);
+    assert.equal(clicks, 1);
+    await dispatchRemoteCommand({ action: "pointer", phase: "hide" }, 7);
+    assert.equal(cursor.isConnected, false);
+  } finally {
+    document.elementFromPoint = hit;
+    window.removeEventListener("harbor:controller-activity", wake);
+    button.remove();
   }
 });

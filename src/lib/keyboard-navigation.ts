@@ -593,12 +593,30 @@ function ensureFocusStyles() {
   // TV rings are keyboard/remote affordances. Pointer modality (mouse/touch)
   // keeps native focus visuals, so every ring rule is scoped to non-pointer.
   style.textContent = `
+    /* Preserve the positioning and stacking of absolute controls such as hero arrows. */
     html:not([data-input-modality="pointer"]) [data-tv-focused="true"] {
       outline: none !important;
       box-shadow: inset 0 0 0 2px var(--color-accent) !important;
       transition: box-shadow 120ms ease;
-      z-index: 20;
-      position: relative;
+    }
+
+    /* Opaque artwork covers an inset shadow on its parent button. */
+    html:not([data-input-modality="pointer"]) :is([data-continue-card-trigger], [data-media-card])[data-tv-focused="true"] {
+      box-shadow: none !important;
+    }
+
+    html:not([data-input-modality="pointer"]) :is([data-continue-card-trigger], [data-media-card])[data-tv-focused="true"] .harbor-poster {
+      outline: 3px solid var(--color-accent) !important;
+      outline-offset: -3px;
+    }
+
+    html:not([data-input-modality="pointer"]) [data-landscape-card][data-tv-focused="true"] {
+      outline: 3px solid var(--color-accent) !important;
+      outline-offset: -3px;
+    }
+
+    html:not([data-input-modality="pointer"]) [data-harbor-player] .bg-accent[data-tv-focused="true"] {
+      box-shadow: inset 0 0 0 2px var(--color-canvas), 0 0 0 2px var(--color-ink) !important;
     }
 
     /*
@@ -952,7 +970,34 @@ export function moveFocus(dir: Dir, wrap: boolean = true, fromPhone = false): vo
     isVisible(rawActive)
       ? rawActive
       : null;
-  const root = getActiveModal(active) ?? getTopFocusScope() ?? document;
+  const scope = getActiveModal(active) ?? getTopFocusScope();
+  const player =
+    fromPhone && !scope
+      ? document.querySelector<HTMLElement>(
+          '[data-harbor-player]:not([data-docked="true"]):not([inert])',
+        )
+      : null;
+  const root = scope ?? (player && isVisible(player) ? player : document);
+  if (
+    player &&
+    dir === "up" &&
+    !active?.closest(
+      "[data-player-autosync], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]",
+    )
+  ) {
+    const action = player?.querySelector<HTMLElement>(
+      "[data-player-autosync] [data-autosync-primary]:enabled",
+    );
+    if (
+      action &&
+      root.contains(action) &&
+      isVisible(action) &&
+      (!active || !player.contains(active) || getRect(action).cy < getRect(active).cy)
+    ) {
+      focusTarget(action, "none");
+      return;
+    }
+  }
   const scroll = dir === "left" || dir === "right" ? "nearest" : "center";
   const horizontalDir = dir === "left" || dir === "right" ? dir : null;
 

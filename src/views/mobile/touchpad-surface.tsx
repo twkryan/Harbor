@@ -1,18 +1,17 @@
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
-import type { RemoteNavKey } from "@/lib/remote/protocol";
+import type { RemotePointerCommand } from "@/lib/remote/protocol";
 
-const SWIPE_STEP_PX = 40;
-const TAP_SLOP_PX = 12;
+const TAP_SLOP_PX = 4;
 
-/** Apple TV–style touch surface: swipe moves host focus, tap selects. */
+/** Ignore tap jitter, then send travel relative to the previous sample. */
 export function TouchpadSurface({
-  onNav,
+  onPointerCommand,
   className,
   children,
   ariaLabel,
 }: {
-  onNav: (key: RemoteNavKey) => void;
+  onPointerCommand: (command: RemotePointerCommand) => void;
   className?: string;
   children?: ReactNode;
   ariaLabel?: string;
@@ -23,7 +22,6 @@ export function TouchpadSurface({
     x: number;
     y: number;
     moved: boolean;
-    stepped: boolean;
   } | null>(null);
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -33,36 +31,28 @@ export function TouchpadSurface({
     } catch {
       // Some WebViews only support implicit touch capture.
     }
-    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, stepped: false };
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
   };
 
-  const track = (e: ReactPointerEvent, release = false) => {
+  const track = (e: ReactPointerEvent) => {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
-    const distance = Math.max(Math.abs(dx), Math.abs(dy));
-    if (distance > TAP_SLOP_PX) g.moved = true;
-    // A short flick can finish between move samples. Never count its tail twice.
-    const step = release && !g.stepped && distance < SWIPE_STEP_PX ? 24 : SWIPE_STEP_PX;
-    if (distance < step) return;
-    g.stepped = true;
-    const horizontal = Math.abs(dx) >= Math.abs(dy);
-    const key = horizontal ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-    // Preserve sub-step travel when the browser coalesces pointer moves.
-    const steps = Math.floor(distance / step);
-    const travel = Math.sign(horizontal ? dx : dy) * steps * step;
-    g.x = horizontal ? g.x + travel : e.clientX;
-    g.y = horizontal ? e.clientY : g.y + travel;
-    for (let i = 0; i < Math.min(steps, 3); i++) onNav(key);
+    if (!g.moved && Math.max(Math.abs(dx), Math.abs(dy)) <= TAP_SLOP_PX) return;
+    if (!dx && !dy) return;
+    g.moved = true;
+    g.x = e.clientX;
+    g.y = e.clientY;
+    onPointerCommand({ action: "pointer", phase: "move", dx, dy });
   };
 
   const endPointer = (e: ReactPointerEvent) => {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
-    track(e, true);
+    track(e);
     gesture.current = null;
-    if (!g.moved) onNav("select");
+    if (!g.moved) onPointerCommand({ action: "pointer", phase: "tap" });
   };
 
   const cancelPointer = (e: ReactPointerEvent) => {

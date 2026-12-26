@@ -33,6 +33,7 @@ import { TouchpadSurface } from "./mobile/touchpad-surface";
 import type {
   RemoteCastDevice,
   RemoteNavKey,
+  RemotePointerCommand,
   RemoteSnapshot,
   RemoteTextEntry,
 } from "@/lib/remote/protocol";
@@ -364,6 +365,7 @@ function RemoteBody({
   onOpenRenderers,
   onOpenSearch,
   onNav,
+  onPointerCommand,
   onSetText,
   onSubmitText,
   onBlurText,
@@ -379,6 +381,7 @@ function RemoteBody({
   onBack: () => void;
   onOpenRenderers: () => void;
   onOpenSearch: () => void;
+  onPointerCommand: (cmd: RemotePointerCommand) => void;
   onNav: (key: RemoteNavKey) => void;
   onSetText: (value: string) => void;
   onSubmitText: (value: string) => void;
@@ -538,16 +541,12 @@ function RemoteBody({
 
       {/* One touchpad for both modes — poster is the surface while playing */}
       <TouchpadSurface
-        onNav={onNav}
-        ariaLabel={
-          browsing
-            ? t("Touchpad. Swipe to move, tap to select.")
-            : t("Now playing touchpad. Swipe to move focus on the display, tap to select.")
-        }
+        onPointerCommand={onPointerCommand}
+        ariaLabel={t("Touchpad. Swipe to move, tap to select.")}
         className={
           browsing
-            ? "min-h-36 flex-1 rounded-[1.75rem] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] active:bg-white/[0.09]"
-            : "min-h-36 flex-1 rounded-[1.35rem] bg-elevated shadow-lg"
+            ? "min-h-36 landscape:min-[600px]:min-h-0 flex-1 rounded-[1.75rem] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] active:bg-white/[0.09]"
+            : "min-h-36 landscape:min-[600px]:min-h-0 flex-1 rounded-[1.35rem] bg-elevated shadow-lg"
         }
       >
         {!browsing ? (
@@ -557,7 +556,7 @@ function RemoteBody({
                 src={view.posterUrl}
                 alt=""
                 draggable={false}
-                className="pointer-events-none h-full w-full object-cover"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
               />
             ) : (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-ink-subtle">
@@ -699,6 +698,14 @@ export function RemoteApp({ active, onHome }: { active: boolean; onHome: () => v
   useRegisterSheet(active && (sheetOpen || confirmBack));
 
   useEffect(() => {
+    if (!active || !connected) return;
+    sendCommand({ action: "pointer", phase: "show" });
+    return () => {
+      sendCommand({ action: "pointer", phase: "hide" });
+    };
+  }, [active, connected, sendCommand]);
+
+  useEffect(() => {
     if (connected) {
       setWasConnected(true);
       setShowDisconnected(false);
@@ -799,6 +806,7 @@ export function RemoteApp({ active, onHome }: { active: boolean; onHome: () => v
               onPrevEpisode={() => sendCommand({ action: "prevEpisode" })}
               onNextEpisode={() => sendCommand({ action: "nextEpisode" })}
               onNav={onNav}
+              onPointerCommand={sendCommand}
               onSetText={(value) => sendCommand({ action: "setText", value })}
               onSubmitText={(value) => sendCommand({ action: "submitText", value })}
               onBlurText={() => sendCommand({ action: "blurText" })}

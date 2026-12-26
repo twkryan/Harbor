@@ -248,10 +248,15 @@ export type RemoteSnapshot = {
   updatedAt: number;
 };
 
-/** Host UI navigation (library browse via phone touchpad). */
+/** Host UI navigation (phone directional controls). */
 export type RemoteNavKey = "up" | "down" | "left" | "right" | "select" | "back";
 
+export type RemotePointerCommand =
+  | { action: "pointer"; phase: "show" | "hide" | "tap" }
+  | { action: "pointer"; phase: "move"; dx: number; dy: number };
+
 export type RemoteCommand =
+  | RemotePointerCommand
   | { action: "play" }
   | { action: "pause" }
   | { action: "togglePlayback" }
@@ -265,7 +270,7 @@ export type RemoteCommand =
   | { action: "nextEpisode" }
   /** Toggle subtitles on/off. Local player only. */
   | { action: "toggleSubtitles" }
-  /** Drive host keyboard/TV focus navigation (swipe/tap on touchpad / now-playing poster). */
+  /** Drive host keyboard/TV focus navigation. */
   | { action: "nav"; key: RemoteNavKey }
   /** Replace value of the focused host text field. */
   | { action: "setText"; value: string }

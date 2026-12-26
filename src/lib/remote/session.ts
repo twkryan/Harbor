@@ -1,6 +1,7 @@
 import type { PlayerBridge, PlayerSnapshot } from "@/lib/player/bridge";
 import type { CastDeviceInfo } from "@/lib/cast";
 import type { PlayerSrc } from "@/lib/view";
+import { handleRemotePointer } from "./host-pointer";
 import { injectHostNav } from "./inject-host-nav";
 import { tvFocus } from "@/lib/keyboard-navigation";
 import { setSleepMode } from "@/lib/sleep-timer-store";
@@ -401,10 +402,32 @@ function buildRemoteSnapshotInner(positionSec?: number): RemoteSnapshot {
   };
 }
 
-export async function dispatchRemoteCommand(command: RemoteCommand): Promise<void> {
+const playerActivity = new Set<RemoteCommand["action"]>([
+  "play",
+  "pause",
+  "togglePlayback",
+  "seek",
+  "setVolume",
+  "setMuted",
+  "prevEpisode",
+  "nextEpisode",
+  "setSpeed",
+  "toggleSubtitles",
+]);
+
+export async function dispatchRemoteCommand(
+  command: RemoteCommand,
+  clientId?: number,
+): Promise<void> {
+  if (typeof window !== "undefined" && playerActivity.has(command.action)) {
+    window.dispatchEvent(new Event("harbor:controller-activity"));
+  }
   const b = binding;
 
   switch (command.action) {
+    case "pointer":
+      if (clientId !== undefined) handleRemotePointer(command, clientId);
+      return;
     case "ping":
     case "castDiscover":
       return;

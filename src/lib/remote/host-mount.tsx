@@ -45,6 +45,7 @@ import {
   subscribeRemoteManga,
 } from "./manga-session";
 import { buildRemoteMusicState, dispatchMusicCommand } from "./music-session";
+import { hideRemotePointer } from "./host-pointer";
 import { isChapterScopedCommand } from "./manga-devices";
 import { subscribeMangaBookmarks } from "@/lib/manga-bookmarks";
 import { installTextEntryListeners } from "./text-entry";
@@ -106,7 +107,7 @@ function pushSnapshot(force = false) {
   broadcast({ t: "snapshot", snapshot });
 }
 
-const SKIP_SNAPSHOT = new Set(["nav", "setText", "ping"]);
+const SKIP_SNAPSHOT = new Set(["pointer", "nav", "setText", "ping"]);
 
 let lastSnapshotJson = "";
 let lastSnapshotAt = 0;
@@ -569,7 +570,7 @@ export function RemoteHostMount() {
               pushSnapshot();
               return;
             }
-            await dispatchRemoteCommand(msg.command);
+            await dispatchRemoteCommand(msg.command, clientId);
             // nav/setText: focusin/out + 400ms tick cover textEntry; skip churn.
             if (!SKIP_SNAPSHOT.has(msg.command.action)) pushSnapshot();
           } catch (err) {
@@ -591,6 +592,7 @@ export function RemoteHostMount() {
         pushSnapshot(true);
       }
       if (e.payload?.action === "leave" && typeof e.payload.clientId === "number") {
+        hideRemotePointer(e.payload.clientId);
         scopedClients.delete(e.payload.clientId);
         hostPairing().release(e.payload.clientId);
         releaseMangaDevice(e.payload.clientId);
@@ -649,6 +651,7 @@ export function RemoteHostMount() {
     return () => {
       cancelled = true;
       window.clearInterval(timerRef.current);
+      hideRemotePointer();
       resetMangaDevices();
       for (const u of unsubs) u();
     };
