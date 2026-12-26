@@ -1,3 +1,4 @@
+import { BadgeImage } from "@/components/badge-image";
 import {
   Activity,
   Check,
@@ -168,7 +169,7 @@ export function ProfileHero({
         )}
       </div>
 
-      <div className="relative mx-auto -mt-20 w-full max-w-6xl px-6 pb-6 lg:px-10">
+      <div className="relative mx-auto -mt-20 w-full max-w-6xl px-4 pb-6 sm:px-6 lg:px-10">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:gap-6">
           <div
             onContextMenu={openUserContext}
@@ -196,7 +197,7 @@ export function ProfileHero({
               <h1
                 onContextMenu={openUserContext}
                 tabIndex={0}
-                className="font-display text-[30px] leading-tight text-ink"
+                className="min-w-0 font-display text-[26px] leading-tight text-ink [overflow-wrap:anywhere] sm:text-[30px]"
                 style={nameFont}
               >
                 {p.alias}
@@ -288,7 +289,7 @@ export function ProfileHero({
           />
         )}
 
-        <div className={`mt-5 grid gap-2 sm:gap-3 ${statCols}`}>
+        <div className={`mt-5 grid gap-2 max-[400px]:grid-cols-2 sm:gap-3 ${statCols}`}>
           {showStat("watchTime") && <WatchTimePill totalMinutes={watchMinutes(p.counts)} />}
           {showStat("episodes") && (
             <StatPill value={compactNumber(p.counts.episodesWatched ?? 0)} label={t("Episodes")} />
@@ -319,14 +320,7 @@ export function ProfileHero({
 function HeroBadge({ badge }: { badge: HeroBadge }) {
   return (
     <span className="group/badge relative inline-flex">
-      <img
-        src={badge.iconUrl}
-        width={22}
-        height={22}
-        alt={badge.name}
-        draggable={false}
-        className="inline-block"
-      />
+      <BadgeImage src={badge.iconUrl} alt={badge.name} className="inline-block h-[22px] w-[22px]" />
       <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-elevated px-2 py-1 text-[11px] font-medium text-ink opacity-0 shadow-lg ring-1 ring-edge-soft transition-opacity duration-150 group-hover/badge:opacity-100">
         {badge.name}
       </span>

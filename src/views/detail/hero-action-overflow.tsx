@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { Meta } from "@/lib/cinemeta";
 import { activeDownloadFor, cancelDownload, useDownloads } from "@/lib/download/downloads-store";
 import { useView } from "@/lib/view";
+import { isTvBuild } from "@/lib/platform";
 import { useT } from "@/lib/i18n";
 import { AddToListMenu } from "@/components/lists/add-to-list-menu";
 import { HoverTooltip } from "@/components/hover-tooltip";
@@ -46,7 +47,10 @@ export function useHeroActionOverflow(rowRef: RefObject<HTMLDivElement | null>, 
         setStage(next);
       }
     };
-    measure();
+    // On webOS the first ResizeObserver delivery can measure after browser layout.
+    // Measuring here forces a synchronous layout of the whole detail page.
+    let initialMeasure = isTvBuild();
+    if (!initialMeasure) measure();
     let frame = 0;
     const schedule = () => {
       if (frame) return;
@@ -57,6 +61,12 @@ export function useHeroActionOverflow(rowRef: RefObject<HTMLDivElement | null>, 
     };
     const widths = new WeakMap<Element, number>();
     const ro = new ResizeObserver((entries) => {
+      if (initialMeasure) {
+        initialMeasure = false;
+        for (const { target, contentRect } of entries) widths.set(target, contentRect.width);
+        measure();
+        return;
+      }
       for (const { target, contentRect } of entries) {
         if (widths.get(target) === contentRect.width) continue;
         widths.set(target, contentRect.width);
@@ -181,6 +191,7 @@ export function HeroActionOverflow({
                   <SimklMenuItems
                     key={`simkl:${simkl.harborId}`}
                     harborId={simkl.harborId}
+                    title={meta.name}
                     type={simkl.type}
                     onAction={() => setMenu(null)}
                   />
@@ -189,6 +200,7 @@ export function HeroActionOverflow({
                   <AnilistMenuItems
                     key={`anilist:${anilist.harborId}`}
                     harborId={anilist.harborId}
+                    title={meta.name}
                     onAction={() => setMenu(null)}
                   />
                 )}
@@ -196,6 +208,7 @@ export function HeroActionOverflow({
                   <MalMenuItems
                     key={`mal:${mal.harborId}`}
                     harborId={mal.harborId}
+                    title={meta.name}
                     onAction={() => setMenu(null)}
                   />
                 )}

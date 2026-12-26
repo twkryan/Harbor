@@ -10,17 +10,32 @@ import { BpDetailActions } from "../bp-detail-actions";
 import { useBpT } from "../bp-i18n";
 import { BpScoreChips } from "../bp-score-chips";
 import { bpFacts } from "../bp-spotlight";
-import type { BpCardBadge } from "../use-bp-card-badges";
+import { useBpCardBadges } from "../use-bp-card-badges";
 import type { BpDetailAction } from "../use-bp-detail-actions";
 import { BpHeroMarks, BpTmdbKeyNote } from "./bp-hero-notes";
 import { BpSynopsis, useBpSynopsis } from "./bp-synopsis";
 import type { MediaServerConnection } from "@/lib/media-server/types";
 
+type DetailRatings = {
+  meta: Meta;
+  imdbId: string | null;
+  ratingChain?: string[];
+  sourceRatings?: Record<string, string>;
+};
+
+// The hero is always visible. Only the score chips need to subscribe to
+// each provider and the detail-specific visibility settings.
+function DetailScores({ meta, imdbId, ratingChain, sourceRatings }: DetailRatings) {
+  const { badges } = useBpCardBadges(meta, undefined, imdbId, "detail", ratingChain, sourceRatings);
+  return <BpScoreChips badges={badges} />;
+}
+
 export function BpDetailHero({
   meta,
   detail,
   heroLogo,
-  badges,
+  ratingChain,
+  sourceRatings,
   imdbId,
   inLibrary,
   homeServers,
@@ -28,12 +43,9 @@ export function BpDetailHero({
   cwEntry,
   actions,
   onPlay,
-}: {
-  meta: Meta;
+}: DetailRatings & {
   detail: TmdbDetail | null;
   heroLogo?: string;
-  badges: readonly BpCardBadge[];
-  imdbId: string | null;
   inLibrary: boolean;
   homeServers: readonly MediaServerConnection[];
   mark: { ep?: PlayEpisode; resumed: boolean };
@@ -69,7 +81,7 @@ export function BpDetailHero({
           className="max-h-[clamp(107px,16.7vh,160px)] w-auto max-w-[min(28vw,320px)] self-start object-contain drop-shadow-[0_5px_22px_rgba(0,0,0,0.7)]"
         />
       ) : (
-        <h1 className="line-clamp-2 max-w-[min(36vw,410px)] font-display text-[clamp(52px,8.1vh,84px)] font-semibold leading-[1.06] tracking-[-0.028em] text-ink">
+        <h1 className="line-clamp-2 max-w-[min(58vw,900px)] font-display text-[clamp(44px,6.9vh,72px)] [overflow-wrap:anywhere] font-semibold leading-[1.06] tracking-[-0.028em] text-ink">
           {meta.name}
         </h1>
       )}
@@ -87,10 +99,12 @@ export function BpDetailHero({
         data-bp-hero-meta
         className="mt-[13px] flex flex-wrap items-center gap-x-[16px] gap-y-[6px] text-[13.4px] font-semibold tracking-[0.015em] text-ink-subtle"
       >
-        {/* showDetailRatings and every per-provider detail flag are resolved
-            inside useBpCardBadges, so an empty set here means the user turned
-            them off, not that the hero forgot to ask. */}
-        <BpScoreChips badges={badges} />
+        <DetailScores
+          meta={meta}
+          imdbId={imdbId}
+          ratingChain={ratingChain}
+          sourceRatings={sourceRatings}
+        />
         {bpFacts(meta, detail).map((f) => (
           <span key={f} className="flex items-center">
             {f}

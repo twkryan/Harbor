@@ -17,10 +17,11 @@ import {
 } from "@/lib/providers/tmdb";
 import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
+import { smartPlayEpisode } from "@/lib/smart-play";
 import { useView } from "@/lib/view";
 import { openUrl } from "@/lib/window";
 import { CastChip } from "./critics-pick/cast-chip";
-import { Lightbox } from "./critics-pick/lightbox";
+import { Lightbox } from "./image-lightbox";
 import { LinkedReview } from "./critics-pick/linked-review";
 import { OverviewModal } from "./critics-pick/overview-modal";
 import { Still } from "./critics-pick/still";
@@ -447,7 +448,7 @@ export function CriticsPick({ meta, title }: { meta: Meta; title?: string }) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div data-css-artwork="stills" className="grid grid-cols-2 gap-1.5">
             {stillTiles.map((src, i) => (
               <Still
                 key={`${meta.id}-${i}`}
@@ -536,7 +537,7 @@ export function CriticsPick({ meta, title }: { meta: Meta; title?: string }) {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                openPicker(meta);
+                openPicker(meta, smartPlayEpisode(meta), { autoPlay: settings.instantPlay });
               }}
               className="rounded-full bg-ink px-6 py-2 text-[13px] font-semibold text-canvas transition-colors duration-200 hover:bg-ink/90"
             >

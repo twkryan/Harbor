@@ -140,7 +140,10 @@ export function CinemaHero({
 
   if (slides.length === 0) {
     return (
-      <section className="harbor-bleed-stremio relative h-[78vh] min-h-[640px] animate-pulse bg-elevated/30" />
+      <section
+        data-cinema-hero
+        className="harbor-bleed-stremio relative h-[78vh] min-h-[640px] animate-pulse bg-elevated/30"
+      />
     );
   }
 
@@ -149,6 +152,7 @@ export function CinemaHero({
   return (
     <section
       ref={ref}
+      data-cinema-hero
       className="harbor-bleed-stremio relative h-[78vh] min-h-[640px] overflow-hidden bg-canvas"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -329,7 +333,7 @@ function CinemaSlide({
       <MetaAwardsCorner meta={meta} imdbId={resolvedImdb} />
       <div className="absolute inset-y-0 start-0 w-3/5 bg-gradient-to-r from-canvas/95 via-canvas/55 to-transparent rtl:bg-gradient-to-l" />
 
-      <div className="relative flex h-full items-end pb-28 ps-20 pe-20">
+      <div data-cinema-copy className="relative flex h-full items-end pb-28 ps-20 pe-20">
         <div className="flex max-w-[640px] flex-col gap-5">
           <span className="text-[11px] font-bold uppercase tracking-[0.42em] text-ink-subtle">
             {t(eyebrow)}
@@ -345,7 +349,10 @@ function CinemaSlide({
               setLogoResolved(true);
             }}
           />
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] tracking-wide text-ink-muted">
+          <div
+            data-cinema-facts
+            className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] tracking-wide text-ink-muted"
+          >
             {meta.releaseInfo && <span>{meta.releaseInfo}</span>}
             {meta.runtime && <Dot />}
             {meta.runtime && <span>{meta.runtime}</span>}
@@ -358,16 +365,21 @@ function CinemaSlide({
             )}
             {meta.genres && meta.genres.length > 0 && <Dot />}
             {meta.genres && meta.genres.length > 0 && (
-              <span>{meta.genres.slice(0, 3).join(" · ")}</span>
+              <span>
+                {meta.genres
+                  .slice(0, 3)
+                  .map((genre) => t(genre))
+                  .join(" · ")}
+              </span>
             )}
           </div>
-          {description && (
-            <p className="line-clamp-2 max-w-[560px] text-[15.5px] leading-relaxed text-ink-muted">
-              {description}
-            </p>
-          )}
-          <div className="mt-2 flex items-center gap-3">
+          {/* The text arrives late; its two lines are held so the title above does not jump. */}
+          <p className="line-clamp-2 min-h-[2lh] max-w-[560px] text-[15.5px] leading-relaxed text-ink-muted">
+            {description}
+          </p>
+          <div data-harbor-hero-actions className="mt-2 flex items-center gap-3">
             <button
+              data-tv-initial-focus
               onClick={() =>
                 openPicker(meta, smartPlayEpisode(meta), { autoPlay: settings.instantPlay })
               }
@@ -407,7 +419,7 @@ function CinemaTitlePlate({
   onError: () => void;
 }) {
   return (
-    <div className="relative flex min-h-[120px] items-end">
+    <div data-harbor-hero-title className="relative flex min-h-[140px] items-end">
       {logo ? (
         <img
           src={logo}

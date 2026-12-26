@@ -1,9 +1,16 @@
+import interfaceFill from "./pt/interface-fill";
+import interfaceFill2 from "./pt/interface-fill-2";
+import accountSync from "./pt/account-sync";
+import letterboxd from "./pt/letterboxd";
+import profilePrivacy from "./pt/profile-privacy";
 import readerTools from "./pt/reader-tools";
 import seekSteps from "./pt/seek-steps";
 import episodeHeatmap from "./pt/episode-heatmap";
+import screensaver from "./pt/screensaver";
 import reviews from "./pt/reviews";
 import playOrders from "./pt/play-orders";
 import pickerModern from "./pt/picker-modern";
+import androidConnect from "./pt/android-connect";
 import hdrAuto from "./pt/hdr-auto";
 import gameRomLibrary from "./pt/game-rom-library";
 import gameNotes from "./pt/game-notes";
@@ -144,6 +151,7 @@ const pt: Record<string, string> = {
     "Classificação etária e avisos de conteúdo no início da reprodução.",
   ...gameCommunity,
   ...episodeHeatmap,
+  ...screensaver,
   ...gamePokemon,
   ...torrentDialog,
   "nav.games": "Jogos",
@@ -433,6 +441,7 @@ const pt: Record<string, string> = {
   ...playOrders,
   ...pickerModern,
   ...hdrAuto,
+  ...androidConnect,
   ...reviews,
   ...queueBasket,
   ...smartPicture,
@@ -496,6 +505,11 @@ const pt: Record<string, string> = {
     "O Refract não conseguiu confirmar a alteração na lista. Tente novamente.",
   "Refract HTTP {status}": "Refract HTTP {status}",
   ...readerTools,
+  ...profilePrivacy,
+  ...letterboxd,
+  ...accountSync,
+  ...interfaceFill,
+  ...interfaceFill2,
 };
 
 export default pt;

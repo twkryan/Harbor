@@ -1,3 +1,9 @@
+import plurals from "./en/plurals";
+import accountSync from "./en/account-sync";
+import letterboxd from "./en/letterboxd";
+import profilePrivacy from "./en/profile-privacy";
+import androidConnect from "./en/android-connect";
+import hdrAuto from "./en/hdr-auto";
 import readerTools from "./en/reader-tools";
 import ebookPdf from "./en/ebook-pdf";
 import playOrders from "./en/play-orders";
@@ -77,6 +83,7 @@ import gameDetails from "./en/game-details";
 import gameAchievements from "./en/game-achievements";
 import contextActionsFallback from "./context-actions-fallback";
 import uiFallback from "./ui-fallback";
+import screensaver from "./en/screensaver";
 
 import settingsRefinements from "./en/settings-refinements";
 
@@ -93,6 +100,7 @@ import soundtrack from "./en/soundtrack";
 const en: Record<string, string> = {
   // First, so every English entry below wins; other languages reach these through the en fallback.
   ...uiFallback,
+  ...screensaver,
   "collections.feed.more": "Load more collections",
   "collections.feed.error": "Couldn't load collections. Try again.",
   ...gamePokemon,
@@ -510,6 +518,12 @@ const en: Record<string, string> = {
   ...playOrders,
   ...ebookPdf,
   ...readerTools,
+  ...profilePrivacy,
+  ...letterboxd,
+  ...hdrAuto,
+  ...androidConnect,
+  ...accountSync,
+  ...plurals,
 };
 
 export default en;
