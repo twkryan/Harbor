@@ -3,9 +3,10 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as playbackHistorySource from "../src/lib/player/playback-history-source";
-import { resolvedEpisodeCoords as realEpisodeCoords } from "../src/lib/stremio.ts";
+import { CLOUD_OK, resolvedEpisodeCoords as realEpisodeCoords } from "../src/lib/stremio.ts";
 
-function harness() {
+/** `held`: the titles that the Stremio account has. */
+function harness(held: any[] = [entry()]) {
   const data = new Map<string, string>();
   const writes: any[] = [];
   let failKey = "";
@@ -56,7 +57,7 @@ function harness() {
         },
       };
     if (file === "nuvio/nuvio-client")
-      return { isNuvioSignedIn: () => false, isNuvioProviderActive: () => false };
+      return { getNuvioAccountId: () => null, isNuvioProviderActive: () => false };
     if (file === "nuvio/nuvio-sync")
       return {
         isNuvioProviderActive: () => false,
@@ -66,6 +67,7 @@ function harness() {
       };
     if (file === "stremio")
       return {
+        CLOUD_OK,
         episodeFromVideoId: (id?: string) => {
           const match = id?.match(/:(\d+):(\d+)$/);
           return match ? { season: +match[1], episode: +match[2] } : null;
@@ -81,14 +83,19 @@ function harness() {
           if (!online) throw new Error("Offline");
           writes.push({ auth, item });
         },
-        libraryGetOneStrict: async () => null,
+        libraryGetOneStrict: async (_auth: string, id: string) => {
+          if (!online) throw new Error("Offline");
+          return held.find((item) => item._id === id) ?? null;
+        },
       };
+    if (file === "stremio-session") return { stremioSignIns: () => [] };
     if (file === "storage-recovery")
       return {
         setItemWithRecovery: (key: string, value: string) => {
           storage.setItem(key, value);
           return true;
         },
+        setItemOrThrow: (key: string, value: string) => storage.setItem(key, value),
         persistCritical() {},
       };
     if (file === "player/playback-history-source") return playbackHistorySource;
@@ -354,9 +361,24 @@ test("offline removal acknowledges durable queued synchronization, not a remote 
     .load("cw-dismiss")
     .dismissCw(entry(), "fixture-auth", { acknowledged: true });
   assert.deepEqual(result, { sync: "queued" });
-  const queued = JSON.parse(h.data.get("harbor.stremio.write-queue.v1")!);
-  assert.equal(queued[0].item._id, "older-b");
-  assert.equal(queued[0].item.state.timeOffset, 0);
+  assert.equal(h.writes.length, 0);
+
+  const restarted = harness();
+  h.data.forEach((value, key) => restarted.data.set(key, value));
+  await restarted.load("stremio-write-queue").flushWriteQueue();
+  assert.equal(restarted.writes.length, 1);
+  assert.equal(restarted.writes[0].item._id, "older-b");
+  assert.equal(restarted.writes[0].item.state.timeOffset, 0);
+});
+
+test("a removal that the account takes at once needs no room in the storage", async () => {
+  const h = harness();
+  h.failure = "harbor.stremio.write-queue.v1";
+  const result = await h
+    .load("cw-dismiss")
+    .dismissCw(entry(), "fixture-auth", { acknowledged: true });
+  assert.deepEqual(result, { sync: "synced" });
+  assert.equal(h.writes[0].item.state.timeOffset, 0);
 });
 
 test("a failed queue write reports partial dismissal instead of claiming pending synchronization is durable", async () => {
@@ -410,8 +432,10 @@ test("a previous account's delayed queue write cannot replace the new account's 
     pending.find((value: any) => value.authKey === "fixture-account-b").item.state.timeOffset,
     0,
   );
-  assert.equal(queue.queuedWatched("older-b", "fixture-account-b")?.watched, "b");
-  assert.equal(queue.queuedWatched("older-b", "fixture-account-c"), undefined);
+  assert.equal(
+    pending.find((value: any) => value.authKey === "fixture-account-b").item.state.watched,
+    "b",
+  );
 });
 
 test("an old successful request cannot delete a newer queued record with the same timestamp", async () => {
@@ -429,8 +453,11 @@ test("an old successful request cannot delete a newer queued record with the sam
   h.online = true;
   h.release();
   await old;
-  assert.equal(queue.queuedWatched("older-b", "fixture-auth")?.watched, "newer-state");
-  assert.equal(JSON.parse(h.data.get("harbor.stremio.write-queue.v1")!).length, 1);
+  const pending = JSON.parse(h.data.get("harbor.stremio.write-queue.v1")!);
+  assert.deepEqual(
+    pending.map((value: any) => value.item.state.watched),
+    ["newer-state"],
+  );
 });
 
 test("an old failure cannot resurrect a queue entry after the newer request completed", async () => {
@@ -446,11 +473,10 @@ test("an old failure cannot resurrect a queue entry after the newer request comp
   h.online = false;
   h.release();
   await assert.rejects(old, /newer/i);
-  assert.equal(queue.queuedWatched("older-b", "fixture-auth"), undefined);
+  assert.equal(h.data.get("harbor.stremio.write-queue.v1") ?? "[]", "[]");
 });
 
 test("repaired display proxy dismisses its real source only and stays dismissed after restart", async () => {
-  const h = harness();
   const original = {
     ...entry(),
     _id: "mal:14719",
@@ -465,6 +491,7 @@ test("repaired display proxy dismisses its real source only and stays dismissed 
       lastWatched: "2026-11-19T10:00:00Z",
     },
   };
+  const h = harness([original]);
   const repaired = {
     ...original,
     _id: "kitsu:49847",
@@ -501,7 +528,6 @@ test("repaired display proxy dismisses its real source only and stays dismissed 
 });
 
 test("when a real native sibling is merged, dismissal clears both genuine source records", async () => {
-  const h = harness();
   const original = {
     ...entry(),
     _id: "mal:14719",
@@ -512,6 +538,7 @@ test("when a real native sibling is merged, dismissal clears both genuine source
     _id: "kitsu:49847",
     state: { ...entry().state, season: 6, episode: 1, video_id: "kitsu:49847:1" },
   };
+  const h = harness([original, native]);
   const repaired = {
     ...original,
     _id: "kitsu:49847",

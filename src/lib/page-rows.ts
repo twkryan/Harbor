@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { durableSetItem } from "@/lib/durable-store";
 
 export type PageRowCustomization = {
   order: string[];
@@ -29,13 +30,16 @@ export function loadPageRows(page: string): PageRowCustomization {
 
 export function savePageRows(page: string, c: PageRowCustomization): void {
   try {
-    localStorage.setItem(keyFor(page), JSON.stringify(c));
+    durableSetItem(keyFor(page), JSON.stringify(c));
   } catch {
     void 0;
   }
 }
 
-export function orderedRowKeys(available: string[], c: PageRowCustomization): string[] {
+export function orderedRowKeys(
+  available: string[],
+  c: Pick<PageRowCustomization, "order">,
+): string[] {
   const set = new Set(available);
   const out: string[] = [];
   for (const k of c.order) if (set.has(k)) out.push(k);

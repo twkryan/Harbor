@@ -1,9 +1,9 @@
 import { RotateCcw, X } from "lucide-react";
-import { watchEscape } from "@/lib/player/overlay-dismiss";
 import { useEffect } from "react";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
 import { PICTURE_DIALS, closePictureBar, usePictureBarOpen } from "@/lib/player/picture-bar";
+import { PlayerMenuKeys } from "./menu-keys";
 
 const IDLE_MS = 12000;
 
@@ -12,11 +12,6 @@ export function PictureBar() {
   const open = usePictureBarOpen();
   const { settings, update } = useSettings();
   const tweaks = settings.mpvTweaks ?? {};
-
-  useEffect(() => {
-    if (!open) return;
-    return watchEscape(closePictureBar);
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -62,11 +57,13 @@ export function PictureBar() {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-7 pt-[68px] animate-in fade-in slide-in-from-top-2 duration-200">
       <div
+        data-tv-focus-scope
         role="toolbar"
         data-back-layer
         aria-label={t("Picture adjustments")}
         className="pointer-events-auto flex max-w-[calc(100vw-56px)] flex-wrap items-center justify-center gap-4 rounded-md bg-elevated px-4 py-3 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.6)]"
       >
+        <PlayerMenuKeys onClose={closePictureBar} />
         {PICTURE_DIALS.map((dial) => {
           const value = valueOf(dial.key);
           return (

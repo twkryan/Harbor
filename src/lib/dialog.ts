@@ -1,7 +1,10 @@
-import { canConfirmAction, confirmAction } from "./confirm-action";
+import { canConfirmAction, confirmAction, type ConfirmActionOptions } from "./confirm-action";
 
-export async function confirmDialog(msg: string): Promise<boolean> {
-  if (canConfirmAction()) return confirmAction({ message: msg });
+export async function confirmDialog(
+  msg: string,
+  how?: Pick<ConfirmActionOptions, "confirmLabel" | "destructive">,
+): Promise<boolean> {
+  if (canConfirmAction()) return confirmAction({ message: msg, ...how });
   if ("__TAURI_INTERNALS__" in window) {
     const { confirm } = await import("@tauri-apps/plugin-dialog");
     return confirm(msg);

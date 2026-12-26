@@ -67,6 +67,7 @@ function searchHarness(mobile = false) {
     "@/lib/use-window-fullscreen": { useWindowFullscreen: () => false },
     "@/lib/games/steam-store-search": { steamStoreQuery: () => null },
     "./use-collection-hits": { useCollectionHits: () => [], collectionForTitle: () => null },
+    "./use-held-results": { useHeldResults: (results) => results },
     "@/lib/search-top-match": { matchPersonForQuery: () => null },
     "@/lib/search-display-state": {
       getSearchDisplayState: () =>

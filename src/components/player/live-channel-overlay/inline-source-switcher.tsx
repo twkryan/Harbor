@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { IptvPlaylistSource } from "@/lib/iptv/types";
 import { useT } from "@/lib/i18n";
-import { watchMenuDismiss } from "@/lib/player/overlay-dismiss";
+import { watchEscape, watchMenuDismiss } from "@/lib/player/overlay-dismiss";
 
 export function InlineSourceSwitcher({
   sources,
@@ -19,7 +19,13 @@ export function InlineSourceSwitcher({
 
   useEffect(() => {
     if (!open) return;
-    return watchMenuDismiss(wrapRef, () => setOpen(false));
+    const close = () => setOpen(false);
+    const stopEscape = watchEscape(close);
+    const stopOutside = watchMenuDismiss(wrapRef, close);
+    return () => {
+      stopEscape();
+      stopOutside();
+    };
   }, [open]);
 
   if (sources.length <= 1) return null;

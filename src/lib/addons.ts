@@ -168,13 +168,25 @@ async function call<T>(path: string, body: object): Promise<T | null> {
   }
 }
 
+/** Accounts that gave no list when last asked: the pages that wanted it went on without its add-ons. */
+const unanswered = new Set<string>();
+
+export const userAddonsMissing = (): boolean => unanswered.size > 0;
+
+const announce = (event: string): void => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(event));
+};
+
+/** Rejects when the account does not answer: whoever changes the list writes it back whole. */
 export async function userAddons(authKey: string): Promise<Addon[]> {
-  const result = await call<{ addons: Addon[] }>("addonCollectionGet", {
-    authKey,
-    type: "user",
-    update: false,
-  });
-  return result?.addons ?? [];
+  const list = await getUserAddonsRaw(authKey);
+  if (!list) {
+    unanswered.add(authKey);
+    announce("harbor:account-addons-missing");
+    throw new Error("The account did not give its list of add-ons.");
+  }
+  if (unanswered.delete(authKey)) announce("harbor:account-addons-arrived");
+  return list;
 }
 
 // Home, the anime page, detail, meta lookups and the play picker each read the
@@ -198,6 +210,8 @@ export function invalidateUserAddons(): void {
 
 if (typeof window !== "undefined") {
   window.addEventListener("harbor:addons-changed", invalidateUserAddons);
+  // Every page asks anew for the next person.
+  window.addEventListener("harbor:active-profile-changed", () => unanswered.clear());
 }
 
 export function cachedUserAddons(authKey: string): Promise<Addon[]> {
@@ -206,21 +220,10 @@ export function cachedUserAddons(authKey: string): Promise<Addon[]> {
   const pending = userAddonsInflight.get(authKey);
   if (pending) return pending.then((list) => list.slice());
   const generation = userAddonsGeneration;
-  const request = call<{ addons: Addon[] }>("addonCollectionGet", {
-    authKey,
-    type: "user",
-    update: false,
-  })
-    .then((result) => {
-      const list = result?.addons ?? [];
-      // A failed call is not remembered, and a write that landed while this
-      // read was in flight makes its result stale.
-      if (
-        result &&
-        Array.isArray(result.addons) &&
-        generation === userAddonsGeneration &&
-        userAddonsWrites === 0
-      ) {
+  const request = userAddons(authKey)
+    .then((list) => {
+      // A write that landed while this read was in flight makes its result stale.
+      if (generation === userAddonsGeneration && userAddonsWrites === 0) {
         userAddonsMemo.set(authKey, { at: Date.now(), list });
       }
       return list;
@@ -467,24 +470,29 @@ async function cachedManifest(transportUrl: string): Promise<Addon["manifest"]> 
   return manifest;
 }
 
+/** Whether the add-ons of the Stremio and of the Nuvio account are used together. */
+export function addonsOfBothAccounts(): boolean {
+  try {
+    // An empty `harbor.settings` string falls through to the shared mirror, as before.
+    const settings = localStorage.getItem("harbor.settings")
+      ? readSettingsMirror("harbor.settings")
+      : readSettingsMirror("harbor.settings.shared");
+    return settings?.nuvioAddonMode === "combined";
+  } catch {
+    return false;
+  }
+}
+
 /** Never rejects for a failed account lookup: `onFailure` tells one apart from an empty account. */
 export async function gatherCatalogAddons(
   authKey: string | null,
   onFailure?: () => void,
 ): Promise<Addon[]> {
   const isNuvio = isNuvioProviderActive();
-  let nuvioAddonMode = "separate";
-  try {
-    // An empty `harbor.settings` string falls through to the shared mirror, as before.
-    const parsed = localStorage.getItem("harbor.settings")
-      ? readSettingsMirror("harbor.settings")
-      : readSettingsMirror("harbor.settings.shared");
-    if (parsed?.nuvioAddonMode) nuvioAddonMode = parsed.nuvioAddonMode as string;
-  } catch {}
-
-  const shouldStremio = !isNuvio || nuvioAddonMode === "combined";
+  const both = addonsOfBothAccounts();
+  const shouldStremio = !isNuvio || both;
   const loadNuvio = async (): Promise<Addon[]> => {
-    if (!isNuvio && nuvioAddonMode !== "combined") return [];
+    if (!isNuvio && !both) return [];
     try {
       const { isNuvioSignedIn: checkSignedIn } = await import("@/lib/nuvio/nuvio-client");
       const { fetchNuvioAddons: getNuvioAddons } = await import("@/lib/nuvio/nuvio-sync");

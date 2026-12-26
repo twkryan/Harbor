@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -35,6 +36,8 @@ import {
   persistEffective,
   readActiveSource,
   readSettingsSecrets,
+  changeStoredSettings,
+  hasSharedSettings,
   recoverSettingsFile,
   seedSharedFromLegacy,
   sourceKeyFor,
@@ -55,6 +58,7 @@ import { markSectionDirty } from "./profile-sync/scheduler";
 import { configureLayoutStore } from "./layout-sync/store";
 import { settingsOwner } from "./layout-sync/owner";
 import { sectionsForPatch } from "./settings-sync/dirty";
+import { notePaidEdits } from "./account/secret-edits";
 import { noteKeyEdits } from "./settings-sync/synced-keys";
 import { startTrayMenuBridge, type TrayMenuBridge } from "./tray-menu-bridge";
 import { setCurrentWatchedThresholds } from "./watched-threshold";
@@ -81,6 +85,9 @@ type SettingsValue = {
 
 const Ctx = createContext<SettingsValue | null>(null);
 
+/** The first start has settings before it has a profile. What is changed then is for who comes. */
+const NOBODY_YET = "default";
+
 export function SettingsEditorProvider({
   settings,
   update,
@@ -103,16 +110,6 @@ export function SettingsEditorProvider({
   );
 }
 
-/** Which settings an inactive profile uses; the provider only tracks the active one. */
-function profileLinked(profileId: string): boolean {
-  const roster = JSON.parse(localStorage.getItem("harbor.profiles.v1") ?? "{}") as {
-    profiles?: Array<{ id: string; settingsLinked?: boolean }>;
-  };
-  const profile = roster.profiles?.find((p) => p.id === profileId);
-  if (!profile) throw new Error("unknown profile");
-  return profile.settingsLinked !== false;
-}
-
 export function SettingsProvider({
   children,
   syncTorrentEnginePolicy = false,
@@ -122,7 +119,7 @@ export function SettingsProvider({
   syncTorrentEnginePolicy?: boolean;
   preserveStoredHarborCursor?: boolean;
 }) {
-  const sourceRef = useRef({ profileId: "default", linked: true });
+  const sourceRef = useRef({ profileId: NOBODY_YET, linked: true });
   const [settings, setSettings] = useState<Settings>(() => {
     seedSharedFromLegacy();
     const src = readActiveSource();
@@ -171,7 +168,7 @@ export function SettingsProvider({
     let cancelled = false;
     const activeId = sourceRef.current.profileId;
     void loadBgImage(activeId).then((img) => {
-      if (cancelled || !img) return;
+      if (cancelled || !img || sourceRef.current.profileId !== activeId) return;
       lastSavedImageRef.current = { profileId: activeId, image: img };
       setSettings((s) =>
         s.theme.backgroundImage ? s : { ...s, theme: { ...s.theme, backgroundImage: img } },
@@ -371,8 +368,20 @@ export function SettingsProvider({
     return () => window.clearTimeout(t);
   }, [settings.tmdbImageLangs]);
 
-  useEffect(() => {
+  // The first time before the layout effects: a part that measures itself there would do so in the
+  // wrong look, and the browser would lay out the whole window twice. Later ones wait until a
+  // window that shows a theme has put the old one back while it closed.
+  const themeOnPage = useRef<Settings["theme"] | null>(null);
+  useInsertionEffect(() => {
+    if (themeOnPage.current) return;
+    themeOnPage.current = settings.theme;
     applyTheme(settings.theme);
+  }, [settings.theme]);
+  useEffect(() => {
+    if (themeOnPage.current !== settings.theme) {
+      themeOnPage.current = settings.theme;
+      applyTheme(settings.theme);
+    }
     // The launch animation paints Home's colors before any module loads (index.html). Saved here
     // and not in applyTheme, which also shows theme previews that are not saved; main.tsx saves
     // them again at each start, once Kids mode and custom CSS have painted too. After the next
@@ -387,7 +396,7 @@ export function SettingsProvider({
     };
   }, [settings.theme]);
 
-  useEffect(() => {
+  useInsertionEffect(() => {
     document.documentElement.style.setProperty("--poster-radius", `${settings.posterRadius}px`);
   }, [settings.posterRadius]);
 
@@ -675,14 +684,44 @@ export function SettingsProvider({
     };
   }, []);
 
-  const update = useCallback((patch: Partial<Settings>) => {
-    setSettings((s) => ({ ...s, ...patch }));
-    // Queues the change for account sync at once. The scheduler also compares every section now
-    // and then, which catches the settings written without going through here.
-    const owner = settingsOwner(sourceRef.current.profileId);
-    noteKeyEdits(owner, patch);
-    for (const section of sectionsForPatch(patch)) markSectionDirty(section, owner);
+  /** Changes the settings of anybody: the ones that are open, or those that are stored. */
+  const change = useCallback((profileId: string, patch: Partial<Settings>): boolean => {
+    const open = sourceRef.current;
+    if (profileId === open.profileId || profileId === NOBODY_YET) {
+      setSettings((s) => ({ ...s, ...patch }));
+      return true;
+    }
+    const { theme } = patch;
+    if (theme?.backgroundImage) void saveBgImage(theme.backgroundImage, profileId);
+    // Also when they are open: the account sync reads at once what it has written, before the change
+    // is drawn, and would send what stood there before.
+    const stored = changeStoredSettings(profileId, patch);
+    if (!open.linked || !hasSharedSettings(profileId)) return stored;
+    // Who shares the settings still has a background picture of their own.
+    const { backgroundImage } = settingsRef.current.theme;
+    setSettings((s) => ({
+      ...s,
+      ...patch,
+      ...(theme && { theme: { ...theme, backgroundImage } }),
+    }));
+    return true;
   }, []);
+
+  // Whoever a page was drawn for made the change on it, also when somebody else is there by now.
+  const [owner, setOwner] = useState(() => sourceRef.current.profileId);
+  const update = useCallback(
+    (patch: Partial<Settings>) => {
+      if (!change(owner, patch)) return;
+      // Queues the change for account sync at once. The scheduler also compares every section now
+      // and then, which catches the settings written without going through here.
+      const profileId = owner === NOBODY_YET ? undefined : settingsOwner(owner);
+      const target = profileId ?? settingsOwner(sourceRef.current.profileId);
+      noteKeyEdits(target, patch);
+      notePaidEdits(target, owner, patch);
+      for (const section of sectionsForPatch(patch)) markSectionDirty(section, profileId);
+    },
+    [change, owner],
+  );
 
   // Same contract as the roster store: sync reads and writes through the provider for
   // the ACTIVE profile, and straight to disk for any other, because only the active
@@ -690,19 +729,16 @@ export function SettingsProvider({
   useEffect(() => {
     configureLayoutStore({
       activeProfileId: () => sourceRef.current.profileId,
-      isLinked: (profileId) =>
-        profileId === sourceRef.current.profileId
-          ? sourceRef.current.linked
-          : profileLinked(profileId),
       readActive: () => settingsRef.current,
-      // The ref too: sync applies several documents before React renders the first.
-      writeActive: (patch) => {
-        settingsRef.current = { ...settingsRef.current, ...patch };
-        setSettings((s) => ({ ...s, ...patch }));
+      write: (profileId, patch) => {
+        // The ref too: sync applies several documents before React renders the first.
+        if (profileId === sourceRef.current.profileId)
+          settingsRef.current = { ...settingsRef.current, ...patch };
+        return change(profileId, patch);
       },
     });
     return () => configureLayoutStore(null);
-  }, []);
+  }, [change]);
 
   useEffect(() => {
     try {
@@ -729,6 +765,7 @@ export function SettingsProvider({
     if (cur.profileId === profileId && cur.linked === linked) {
       return;
     }
+    setOwner(profileId);
 
     if (sourceKeyFor(cur.profileId, cur.linked) === sourceKeyFor(profileId, linked)) {
       sourceRef.current = { profileId, linked };

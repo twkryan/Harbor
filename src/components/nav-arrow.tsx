@@ -6,25 +6,37 @@ const CHEVRON =
 
 const ROT: Record<string, number> = { right: 0, down: 90, left: 180, up: -90 };
 
+/** Left and right mean a row's start and end, so they swap in right-to-left languages.
+ *  `physical` is for an arrow that sits at the real left or right in every language. */
 export function NavChevron({
   dir,
   size = 32,
   className = "",
+  physical = false,
 }: {
   dir: "left" | "right" | "up" | "down";
   size?: number;
   className?: string;
+  physical?: boolean;
 }) {
+  const sideways = dir === "left" || dir === "right";
+  const turn = `${ROT[dir]}deg`;
   return (
     <svg
       viewBox="0 0 320 512"
       width={size}
       height={size}
-      style={{ transform: `rotate(${ROT[dir]}deg)` }}
-      className={className}
+      // dir-icon mirrors a sideways arrow with `transform`, so the path itself is turned there.
+      // The separate `rotate` property is unknown to the browsers of older TVs.
+      style={sideways ? undefined : { transform: `rotate(${turn})` }}
+      className={sideways && !physical ? `dir-icon ${className}` : className}
       aria-hidden
     >
-      <path d={CHEVRON} fill="currentColor" />
+      <path
+        d={CHEVRON}
+        fill="currentColor"
+        transform={sideways && ROT[dir] ? `rotate(${ROT[dir]} 160 256)` : undefined}
+      />
     </svg>
   );
 }
@@ -36,6 +48,7 @@ export function NavArrow({
   size = 32,
   className = "",
   tabIndex,
+  physical,
   scrollsRow,
 }: {
   dir: "left" | "right" | "up" | "down";
@@ -44,6 +57,7 @@ export function NavArrow({
   size?: number;
   className?: string;
   tabIndex?: number;
+  physical?: boolean;
   /** Moving along the row already scrolls it, so a remote passes over the arrow. */
   scrollsRow?: boolean;
 }) {
@@ -56,7 +70,7 @@ export function NavArrow({
       data-tv-skip={scrollsRow ? "true" : undefined}
       className={`grid place-items-center text-white/85 drop-shadow-[0_2px_7px_rgba(0,0,0,0.75)] transition-all duration-150 hover:scale-110 hover:text-white active:scale-95 ${className}`}
     >
-      <NavChevron dir={dir} size={size} />
+      <NavChevron dir={dir} size={size} physical={physical} />
     </button>
   );
 }
@@ -103,6 +117,7 @@ export function RailChevron({
         onClick={onClick}
         aria-label={label}
         tabIndex={visible ? 0 : -1}
+        data-tv-skip="true"
         className={`group/edge grid h-full w-full place-items-center ${
           visible ? "pointer-events-auto" : "pointer-events-none"
         }`}
@@ -110,7 +125,7 @@ export function RailChevron({
         <span
           className={`grid place-items-center text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.95)] transition-all duration-[320ms] ease-[cubic-bezier(0.34,1.45,0.5,1)] group-active/edge:scale-90 ${chev}`}
         >
-          <NavChevron dir={points} size={size} />
+          <NavChevron dir={side} size={size} />
         </span>
       </button>
     </div>

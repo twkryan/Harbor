@@ -96,7 +96,7 @@ const saveRoster = () => localStorage.setItem("harbor.profiles.v1", JSON.stringi
 saveRoster();
 
 const { DEFAULT } = await import("@/lib/settings/defaults");
-const { configureLayoutStore } = await import("@/lib/layout-sync/store");
+const layout = await import("@/lib/layout-sync/store");
 const { configureRosterStore } = await import("@/lib/profile-sync/roster-store");
 const engine = await import("@/lib/profile-sync/engine");
 const scheduler = await import("@/lib/profile-sync/scheduler");
@@ -115,19 +115,22 @@ const apply = await import("@/lib/settings-sync/apply-to-all");
 const backup = await import("@/lib/profile-sync/backup-payload");
 const syncedKeys = await import("@/lib/settings-sync/synced-keys");
 const parked = await import("@/lib/profile-sync/parked");
+const { noteProfileDeleted } = await import("@/lib/profile-sync/roster-section");
 const copy = await import("@/lib/settings-sync/copy-platform");
 const themes = await import("@/lib/custom-themes");
 const chrome = await import("@/lib/player-chrome");
 const status = await import("@/lib/profile-sync/status");
 const auth = await import("@/lib/theme-auth");
 
+const { changeStoredSettings } = await import("@/lib/settings/profile-store");
 let settings: Record<string, any> = structuredClone(DEFAULT);
-configureLayoutStore({
+layout.configureLayoutStore({
   activeProfileId: () => roster.activeId,
-  isLinked: () => true,
   readActive: () => settings as never,
-  writeActive: (patch) => {
+  write: (id, patch) => {
+    if (id !== roster.activeId) return changeStoredSettings(id, patch);
     settings = { ...settings, ...patch };
+    return true;
   },
 });
 configureRosterStore({
@@ -182,6 +185,7 @@ const stored = () =>
 
 const run = new Function("ctx", "code", "with (ctx) { return eval(code); }");
 const ctx = {
+  layout,
   stored,
   roster,
   saveRoster,
@@ -212,6 +216,12 @@ const ctx = {
   },
   set: (patch: object) => {
     settings = { ...settings, ...patch };
+  },
+  /** What the page does when somebody removes a profile here. */
+  removeProfile: (id: string) => {
+    noteProfileDeleted(id);
+    roster.profiles = roster.profiles.filter((p) => p.id !== id);
+    saveRoster();
   },
   /** A change the user made, unlike `set`, which may also be a value that went missing. */
   edit: (patch: object) => {

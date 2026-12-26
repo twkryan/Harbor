@@ -52,7 +52,7 @@ import { SCREENSAVER_ROTATION_OPTIONS, type Settings } from "./types";
 import { adoptLegacyPlaylists, readPlaylists } from "@/lib/iptv/playlists-store";
 import { sanitizeDisplaySelection } from "@/lib/monitors";
 import { migratePublicRelayUrl } from "@/lib/together/relay-version";
-import { sanitizeTitleProfiles } from "@/lib/discord/title-profiles";
+import { discordLinkSite, sanitizeTitleProfiles } from "@/lib/discord/title-profiles";
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
@@ -147,6 +147,12 @@ function sanitizeCustomColors(c: unknown): CustomColors | null {
     out[k] = v;
   }
   return out;
+}
+
+function sanitizeLook(id: unknown): ThemeSettings["preset"] | null {
+  if (typeof id !== "string") return null;
+  const known = id === "custom" || id.startsWith("user:") || isKnownPreset(id);
+  return known ? (id as ThemeSettings["preset"]) : null;
 }
 
 export function sanitizeTheme(t: Partial<ThemeSettings> | undefined): ThemeSettings {
@@ -551,6 +557,10 @@ export function parseStoredSettings(raw: string | null): {
       ),
       ...posterCards,
       animePreferImdbStreams: parsed.animePreferImdbStreams !== false,
+      harborMenuPinned: parsed.harborMenuPinned === true,
+      harborMenuKnown: parsed.harborMenuKnown === true,
+      newLookAnswered: parsed.newLookAnswered === true,
+      lookBeforeTrying: sanitizeLook(parsed.lookBeforeTrying),
       showQuickGameLibrary: parsed.showQuickGameLibrary === true,
       topbarAppearance: sanitizeTopbarAppearance(
         parsed.topbarAppearance,
@@ -627,10 +637,7 @@ export function parseStoredSettings(raw: string | null): {
       },
       cwClearProviderProgress: parsed.cwClearProviderProgress === true,
       discordShowWebsiteButton: parsed.discordShowWebsiteButton !== false,
-      discordLinkSite:
-        parsed.discordLinkSite === "simkl" || parsed.discordLinkSite === "tmdb"
-          ? parsed.discordLinkSite
-          : "imdb",
+      discordLinkSite: discordLinkSite(parsed.discordLinkSite).value,
       discordShowLinkButton: parsed.discordShowLinkButton !== false,
       discordShowEpisodeLinkButton: parsed.discordShowEpisodeLinkButton !== false,
       discordShowDescription: parsed.discordShowDescription === true,

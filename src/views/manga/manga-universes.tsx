@@ -1,6 +1,7 @@
+import { TitleLogo } from "@/components/title-logo";
 import { ChevronLeft, ChevronRight, Loader2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { usePageVisible } from "@/lib/visibility";
+import { usePageInSight } from "@/lib/page-in-sight";
 import { useT } from "@/lib/i18n";
 import { mangaBackdrop } from "@/lib/manga/backdrop";
 import { topCharacterImage } from "@/lib/manga/character";
@@ -105,12 +106,12 @@ export function UniversesCta({ onClick }: { onClick: () => void }) {
   const slides = [i];
   if (count > 1) slides.push((i + 1) % count);
   if (count > 2) slides.unshift((i + count - 1) % count);
-  const pageVisible = usePageVisible();
+  const pageInSight = usePageInSight();
   useEffect(() => {
-    if (!pageVisible) return;
+    if (!pageInSight) return;
     const id = window.setInterval(() => setI((v) => (v + 1) % MANGA_UNIVERSES.length), CYCLE_MS);
     return () => window.clearInterval(id);
-  }, [pageVisible]);
+  }, [pageInSight]);
   return (
     <button
       type="button"
@@ -174,10 +175,12 @@ function UniverseCard({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/30" />
       {logo ? (
-        <img
+        <TitleLogo
           src={logo}
           alt={universe.name}
           className="absolute left-1/2 top-1/2 max-h-[46%] w-[74%] -translate-x-1/2 -translate-y-1/2 object-contain drop-shadow-[0_3px_14px_rgba(0,0,0,0.85)]"
+          onDark
+          grow={false}
         />
       ) : (
         <span

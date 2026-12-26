@@ -16,6 +16,7 @@ import { fetchWatchlist } from "@/lib/trakt/watchlist";
 import { fetchWatchedHistory, type HistoryItem } from "@/lib/trakt/history";
 import { traktItemToMeta } from "@/lib/trakt/to-meta";
 import type { TraktItem } from "@/lib/trakt/types";
+import { useWhoIsThere } from "@/lib/who-is-there";
 import { useAnilist } from "@/lib/anilist/provider";
 import { useMal } from "@/lib/mal/provider";
 import { useSimkl } from "@/lib/simkl/provider";
@@ -93,6 +94,7 @@ function worst(a: BpLibStatus, b: BpLibStatus): BpLibStatus {
 
 function useNuvioItems(enabled: boolean, reload: number) {
   const isNuvio = isNuvioProviderActive();
+  const person = useWhoIsThere();
   const [items, setItems] = useState<NuvioLibraryItem[]>(() => {
     if (!isNuvio) return [];
     try {
@@ -125,7 +127,7 @@ function useNuvioItems(enabled: boolean, reload: number) {
     return () => {
       alive = false;
     };
-  }, [enabled, isNuvio, reload]);
+  }, [enabled, isNuvio, person, reload]);
 
   return { items, status, signedIn: isNuvioSignedIn() };
 }
@@ -208,6 +210,7 @@ const PENDING_SERVERS: BpLibFeed = { entries: [], status: "loading", groups: [] 
 
 function useMediaServerEntries(active: boolean, reload: number): BpLibFeed {
   const { settings } = useSettings();
+  const person = useWhoIsThere();
   const [feed, setFeed] = useState<BpLibFeed>(PENDING_SERVERS);
   useEffect(() => {
     if (!active) {
@@ -276,7 +279,7 @@ function useMediaServerEntries(active: boolean, reload: number): BpLibFeed {
       alive = false;
       unsubscribe();
     };
-  }, [active, reload, settings.tmdbKey, settings.tmdbLanguage, settings.tmdbImageLangs]);
+  }, [active, reload, person, settings.tmdbKey, settings.tmdbLanguage, settings.tmdbImageLangs]);
   return feed;
 }
 

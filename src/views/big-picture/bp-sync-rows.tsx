@@ -55,6 +55,9 @@ export function BpSyncRows() {
       },
     });
   }
+  const signInsIndex = sync.keys === null ? 1 : 2;
+  const paidIndex = signInsIndex + Number(sync.signIns !== null);
+  const actionIndex = paidIndex + Number(sync.paid !== null);
   return (
     <>
       <BpOptionRow
@@ -66,21 +69,45 @@ export function BpSyncRows() {
         onPick={(value) => sync.setEnabled(value === "on")}
         status={done || t(syncStatusText(sync))}
       />
-      <BpOptionRow
-        index={1}
-        label={t("Sync API keys")}
-        autofocus={false}
-        value={sync.keys ? "on" : "off"}
-        options={onOff(t)}
-        onPick={(value) => sync.setKeys(value === "on")}
-        status={t(
-          "Shares your keys for TMDB, ratings, subtitles and similar services with your other devices through your Harbor account. Turning this off removes them from the account, not from your devices.",
-        )}
-      />
+      {sync.keys !== null && (
+        <BpOptionRow
+          index={1}
+          label={t("Sync API keys")}
+          autofocus={false}
+          value={sync.keys ? "on" : "off"}
+          options={onOff(t)}
+          onPick={(value) => sync.setKeys(value === "on")}
+          status={t(
+            "Shares your keys for TMDB, ratings, subtitles and similar services with your other devices through your Harbor account. Turning this off removes them from the account, not from your devices.",
+          )}
+        />
+      )}
+      {sync.signIns !== null && (
+        <BpOptionRow
+          index={signInsIndex}
+          label={t("Sync sign-ins")}
+          autofocus={false}
+          value={sync.signIns ? "on" : "off"}
+          options={onOff(t)}
+          onPick={(value) => sync.setSignIns(value === "on")}
+          status={t("sync.signInsHint")}
+        />
+      )}
+      {sync.paid !== null && (
+        <BpOptionRow
+          index={paidIndex}
+          label={t("Sync paid API keys")}
+          autofocus={false}
+          value={sync.paid ? "on" : "off"}
+          options={onOff(t)}
+          onPick={(value) => sync.setPaid(value === "on")}
+          status={t("sync.paidHint")}
+        />
+      )}
       {rows.map((row, i) => (
         <BpActionRow
           key={row.id}
-          index={i + 2}
+          index={i + actionIndex}
           label={row.label}
           autofocus={false}
           flush

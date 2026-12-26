@@ -1,3 +1,4 @@
+import { TitleLogo } from "@/components/title-logo";
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Check,
@@ -119,7 +120,6 @@ export const Hero = memo(function Hero({
   const [logoState, setLogo] = useState<string | undefined>(meta.logo);
   const pinnedLogo = useTitleLogo(meta.id);
   const logo = pinnedLogo ?? logoState;
-  const [logoLoaded, setLogoLoaded] = useState(false);
   const [logoResolved, setLogoResolved] = useState<boolean>(!!meta.logo);
   const sectionRef = useRef<HTMLElement>(null);
   const [visibleRatio, setVisibleRatio] = useState(1);
@@ -185,7 +185,6 @@ export const Hero = memo(function Hero({
     // meta's own (English) logo is not final, and must be re-resolved below.
     const seed = peekCachedLogo(settings.tmdbKey, meta);
     setLogo(seed);
-    setLogoLoaded(false);
     setLogoResolved(!!seed);
     setBgUrl(meta.background);
     setBgResolved(!!meta.background);
@@ -406,22 +405,26 @@ export const Hero = memo(function Hero({
             </div>
           )}
           <HeroTitlePlate
+            id={meta.id}
             name={meta.name}
             logo={logo}
-            loaded={logoLoaded}
             resolved={logoResolved}
-            onLoad={() => setLogoLoaded(true)}
             onError={() => {
               setLogo(undefined);
               setLogoResolved(true);
             }}
           />
           {!compact && description && (
-            <p className="mt-6 line-clamp-3 max-w-xl text-[16px] leading-relaxed text-ink-muted">
+            <p
+              dir="auto"
+              data-harbor-over-art
+              className="mt-6 line-clamp-3 max-w-xl text-[16px] leading-relaxed text-ink-muted"
+            >
               {description}
             </p>
           )}
           <div
+            data-harbor-over-art
             className={
               compact
                 ? "mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-white/80"
@@ -520,43 +523,32 @@ export const Hero = memo(function Hero({
 });
 
 function HeroTitlePlate({
+  id,
   name,
   logo,
-  loaded,
   resolved,
-  onLoad,
   onError,
 }: {
+  id: string;
   name: string;
   logo?: string;
-  loaded: boolean;
   resolved: boolean;
-  onLoad: () => void;
   onError: () => void;
 }) {
   return (
     <div data-harbor-hero-title className="relative flex min-h-[120px] items-end">
       {logo ? (
-        <img
-          ref={(el) => {
-            if (!el || !el.complete || el.naturalWidth === 0) return;
-            if (el.naturalWidth < 40 || el.naturalHeight < 12) onError();
-            else onLoad();
-          }}
+        <TitleLogo
+          keep={id}
           src={logo}
           alt={name}
           decoding="async"
-          onLoad={(e) => {
-            const img = e.currentTarget;
+          onLoad={(img) => {
             if (img.naturalWidth < 40 || img.naturalHeight < 12) onError();
-            else onLoad();
           }}
           onError={onError}
           className="max-h-[120px] w-auto max-w-[460px] object-contain object-left rtl:object-right drop-shadow-[0_6px_22px_rgba(0,0,0,0.45)]"
-          style={{
-            opacity: loaded ? 1 : 0,
-            transition: "opacity 360ms cubic-bezier(0.32, 0.72, 0.24, 1)",
-          }}
+          fade="360ms cubic-bezier(0.32, 0.72, 0.24, 1)"
         />
       ) : resolved ? (
         <h2
@@ -574,7 +566,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <span>
       <span className="text-ink-subtle">{label}: </span>
-      <span className="text-ink">{value}</span>
+      <bdi className="text-ink">{value}</bdi>
     </span>
   );
 }

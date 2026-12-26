@@ -1,4 +1,5 @@
-import { defaultRangeExtractor, elementScroll, useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, elementScroll } from "@tanstack/react-virtual";
+import { usePageVirtualizer } from "@/lib/page-virtualizer";
 import {
   observeGridOffset,
   observeGridRect,
@@ -77,6 +78,7 @@ export function VirtualGrid<T>({
   gapY = 32,
   overscan = 3,
   paused = false,
+  listName,
   renderItem,
   className = "",
   getKey,
@@ -92,6 +94,8 @@ export function VirtualGrid<T>({
   overscan?: number;
   /** Skip scroll measurement while the grid is hidden but kept mounted. */
   paused?: boolean;
+  /** For a list whose rows differ in height from those of other grids of its size. */
+  listName?: string;
   renderItem: (item: T, index: number, columnWidth: number) => ReactNode;
   className?: string;
   getKey?: (item: T, index: number) => string | number;
@@ -160,7 +164,12 @@ export function VirtualGrid<T>({
 
   const sampleOffset = useMemo(() => observeGridOffset(containerRef), []);
   const rowCount = Math.max(1, Math.ceil(items.length / cols));
-  const rowVirtualizer = useVirtualizer({
+  const rowVirtualizer = usePageVirtualizer({
+    // Rows of the same kind of card are as good as equally high, whichever grid they are in.
+    // Rows of one fixed height need no memory of it.
+    listName: uniformHeight
+      ? undefined
+      : (listName ?? `grid:${minColumnWidth}:${estimateRowHeight}:${gapY}`),
     enabled: !paused,
     // Several date groups share one scroller. Flushing each grid synchronously
     // from its scroll listener interleaves React commits with layout reads.
@@ -177,9 +186,6 @@ export function VirtualGrid<T>({
     // still selects its first/last row plus overscan; do not mount those distant cards.
     rangeExtractor: near && !paused ? (fixed ? recycle : defaultRangeExtractor) : () => [],
     getScrollElement: () => scrollRef.current,
-    // Attaching a virtualizer writes its initial offset to the scroller.
-    // A new group or view mode must not send the entire page back to zero.
-    initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     scrollMargin,
     estimateSize: () => (fixed || estimateRowHeight) + gapY,
     // Each virtual item contains exactly one CSS-grid row, so `rowGap` would

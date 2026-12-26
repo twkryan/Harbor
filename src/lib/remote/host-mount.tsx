@@ -13,6 +13,8 @@ import { fetchWatchlist } from "@/lib/trakt/watchlist";
 import { fetchWatchedHistory, type HistoryItem } from "@/lib/trakt/history";
 import { traktItemToMeta } from "@/lib/trakt/to-meta";
 import type { TraktItem } from "@/lib/trakt/types";
+import { useStateOf } from "@/lib/use-state-of";
+import { useWhoIsThere } from "@/lib/who-is-there";
 import { readLocalEntries, subscribeWatchlist, type LocalEntry } from "@/lib/watchlist";
 import { localEntryToMeta, useLocalLibrary } from "@/lib/local-library";
 import {
@@ -50,6 +52,7 @@ import { buildRemoteMusicState, dispatchMusicCommand } from "./music-session";
 import { isChapterScopedCommand } from "./manga-devices";
 import { subscribeMangaBookmarks } from "@/lib/manga-bookmarks";
 import { installTextEntryListeners } from "./text-entry";
+import { remoteCommandFailure } from "./library-commands";
 import { remoteFrameAllowed } from "./remote-auth";
 import {
   hostHello,
@@ -84,10 +87,7 @@ async function routeTrustFrame(msg: unknown, clientId: number, authed: boolean):
     await dispatchRemoteCommand(dispatch as unknown as RemoteCommand);
     pushSnapshot();
   } catch (err) {
-    sendToRemoteClient(clientId, {
-      t: "error",
-      message: err instanceof Error ? err.message : "remote command failed",
-    });
+    sendToRemoteClient(clientId, remoteCommandFailure(err));
   }
 }
 
@@ -223,12 +223,9 @@ function mergeHistory(stremio: LibraryItem[], trakt: HistoryItem[]): RemoteLibra
 
 function useStremioLibrary(enabled: boolean): LibraryItem[] {
   const { authKey } = useAuth();
-  const [items, setItems] = useState<LibraryItem[]>([]);
+  const [items, setItems] = useStateOf<LibraryItem[]>(enabled ? authKey : null, []);
   useEffect(() => {
-    if (!enabled || !authKey) {
-      setItems([]);
-      return;
-    }
+    if (!enabled || !authKey) return;
     let alive = true;
     library(authKey)
       .then((r) => {
@@ -345,7 +342,8 @@ function useRemoteMediaServers(
   tmdbKey: string,
   localeKey: string,
 ): RemoteLibraryItem[] {
-  const [items, setItems] = useState<RemoteLibraryItem[]>([]);
+  const person = useWhoIsThere();
+  const [items, setItems] = useStateOf<RemoteLibraryItem[]>(person, []);
   useEffect(() => {
     if (!enabled) {
       setItems([]);
@@ -400,7 +398,7 @@ function useRemoteMediaServers(
       unsubConnections();
       unsubSync();
     };
-  }, [enabled, tmdbKey, localeKey]);
+  }, [enabled, person, tmdbKey, localeKey, setItems]);
   return items;
 }
 
@@ -600,8 +598,7 @@ export function RemoteHostMount() {
               pushSnapshot();
               return;
             }
-            const message = err instanceof Error ? err.message : "remote command failed";
-            sendToRemoteClient(clientId, { t: "error", message });
+            sendToRemoteClient(clientId, remoteCommandFailure(err));
             pushSnapshot();
           }
         })();

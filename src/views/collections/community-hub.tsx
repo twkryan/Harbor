@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { UiIcon } from "@/components/ui-icon";
 import { useT } from "@/lib/i18n";
+import { useSectionBack } from "@/lib/section-back";
 import { useScrollMemory, useView } from "@/lib/view";
 import { BackToTop } from "@/components/back-to-top";
 import { posterPlate } from "@/components/poster";
@@ -40,7 +41,6 @@ import { useCommunityCollections } from "./use-community-collections";
 import { MetaContextButton } from "@/components/context-menu/meta-context-button";
 import { useContextTarget } from "@/lib/context-menu";
 import { captureMembershipProfile, isMembershipProfileCurrent } from "@/lib/membership-operations";
-import { useSectionBack } from "@/lib/section-back";
 import { copyText } from "@/components/player/copy-link-button";
 import { membershipFailureMessage } from "@/lib/membership-actions";
 
@@ -601,7 +601,7 @@ function CommunityDetail({
         </div>
 
         <header ref={contextRef} className="flex min-w-0 max-w-4xl flex-col gap-4">
-          <span className="text-[11px] font-bold uppercase tracking-[0.28em] text-ink-subtle">
+          <span className="text-[11px] font-bold uppercase tracking-[0.28em] text-ink-muted">
             {t("Collection")}
           </span>
           <h1 className="font-display text-[clamp(2.6rem,6vw,4.25rem)] font-medium leading-[1.02] tracking-tight text-ink">

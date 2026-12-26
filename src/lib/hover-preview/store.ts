@@ -48,6 +48,8 @@ let panelEl: HTMLElement | null = null;
 let insideAnchor = false;
 let insidePanel = false;
 let graceTimer = 0;
+/** The card a pointer rests on while the keys are in use. */
+let resting: { meta: Meta; el: PreviewAnchor } | null = null;
 
 function emit(): void {
   for (const fn of subs) fn();
@@ -280,6 +282,25 @@ function armMorph(meta: Meta, el: PreviewAnchor): void {
   m.settleTimer = window.setTimeout(() => commitMorph(m), isTvBuild() ? DWELL_MS : MORPH_SETTLE_MS);
 }
 
+function keysInUse(): boolean {
+  return document.documentElement.getAttribute("data-input-modality") === "keys";
+}
+
+/** The WebGL rows give a place on their surface, on which no pointer can rest. */
+const isElement = (el: PreviewAnchor): el is HTMLElement => "matches" in el;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("harbor:input-modality", () => {
+    const card = resting ?? open ?? pending;
+    resting = null;
+    if (keysInUse()) {
+      cancelEverything();
+      resting = card;
+    } else if (card && isElement(card.el) && card.el.matches(":hover"))
+      hoverPreviewEnter(card.meta, card.el);
+  });
+}
+
 // Blink dispatches pointerenter when a route mounts underneath the parked
 // Magic Remote cursor. Only a real move should start that card's dwell.
 const awaitingMotion = new WeakMap<HTMLElement, Meta>();
@@ -291,6 +312,11 @@ function onAnchorMove(this: HTMLElement, event: PointerEvent) {
 }
 
 export function hoverPreviewEnter(meta: Meta, el: PreviewAnchor, buttons = 0): void {
+  // Closing the big card puts its poster under the pointer again, which counts as an enter.
+  if (keysInUse() && isElement(el)) {
+    resting = { meta, el };
+    return;
+  }
   if (isTvBuild() && el instanceof HTMLElement && el !== open?.el) {
     if (buttons || !gatesPass()) return;
     awaitingMotion.set(el, meta);

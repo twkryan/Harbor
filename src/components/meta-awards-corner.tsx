@@ -3,36 +3,12 @@ import { AwardLogo, laurelColorFor } from "@/components/icons/award-logo";
 import { Laurel } from "@/components/icons/laurel";
 import { awardSourceMeta, findAnyAwardWins, parseAwardYear } from "@/lib/anime-awards";
 import { resolveAwardIcon, useAwardPacks } from "@/lib/award-icons";
-import { bidiIsolate } from "@/lib/bidi";
+import { awardHeadline, awardWonBy, nominationsLine, winsLine } from "@/lib/award-words";
 import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
 import { awardSummary, pickHeroAwards, useAwards, type AwardType } from "@/lib/providers/wikidata";
 import { mergeBundledAwards } from "@/lib/awards-history";
 import { useBundledAwardsVersion } from "@/lib/use-bundled-awards";
-
-const HEADLINE_FOR: Record<string, string> = {
-  oscar: "Academy Award",
-  emmy: "Primetime Emmy",
-  bafta: "BAFTA",
-  golden_globe: "Golden Globe",
-  sag: "SAG Award",
-  cannes: "Cannes",
-  venice: "Venice",
-  berlin: "Berlin",
-  critics_choice: "Critics' Choice",
-};
-
-const NOUN_FOR: Record<string, string> = {
-  oscar: "Oscar",
-  emmy: "Emmy",
-  bafta: "BAFTA",
-  golden_globe: "Golden Globe",
-  sag: "SAG Award",
-  cannes: "Cannes Award",
-  venice: "Venice Award",
-  berlin: "Berlin Award",
-  critics_choice: "Critics' Choice Award",
-};
 
 export function MetaAwardsCorner({ meta, imdbId }: { meta: Meta; imdbId?: string | null }) {
   const isAnime = meta.id.startsWith("kitsu:") || meta.id.startsWith("mal:");
@@ -94,6 +70,7 @@ function AnimeCorner({ name, year }: { name: string; year?: number }) {
   return (
     <div
       ref={ref}
+      data-harbor-over-art
       className="harbor-awards-corner pointer-events-none absolute bottom-10 end-10 z-10 flex max-w-[38%] items-center justify-end gap-3 text-end"
       title={
         show
@@ -107,12 +84,12 @@ function AnimeCorner({ name, year }: { name: string; year?: number }) {
         <>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span
-              className={`truncate font-bold uppercase tracking-[0.18em] text-ink/55 ${compact ? "text-[9.5px]" : "text-[10.5px]"}`}
+              className={`truncate font-bold uppercase tracking-[0.18em] text-ink/90 ${compact ? "text-[9.5px]" : "text-[10.5px]"}`}
             >
-              {compact ? t("Award Winner") : t("{award} Winner", { award: bidiIsolate(src.name) })}
+              {compact ? t("Award Winner") : awardWonBy(t, src.name)}
             </span>
             {!compact && (
-              <span className="truncate text-[13px] font-semibold text-ink/85">{subline}</span>
+              <span className="truncate text-[13px] font-semibold text-ink/90">{subline}</span>
             )}
             {!compact && otherWins > 0 && (
               <span className="truncate text-[11px] text-ink-subtle">
@@ -159,25 +136,15 @@ function ClassicCorner({
   const compact = tier === "compact";
   const lines: string[] = [];
   for (const item of summary) {
-    if (item.wins > 0) {
-      lines.push(`${item.wins} ${pluralizeNoun(item.type, item.wins, t)}`);
-    } else if (item.nominations > 0) {
-      lines.push(
-        `${item.nominations} ${pluralizeNoun(item.type, item.nominations, t)} ${t(item.nominations === 1 ? "nomination" : "nominations")}`,
-      );
-    }
+    if (item.wins > 0) lines.push(winsLine(item.type, item.wins));
+    else if (item.nominations > 0) lines.push(nominationsLine(t, item.nominations, item.type));
   }
-  const headline = !top
-    ? ""
-    : compact || !HEADLINE_FOR[top.type]
-      ? t(won ? "Award Winner" : "Award Nominee")
-      : t(won ? "{award} Winner" : "{award} Nominee", {
-          award: bidiIsolate(HEADLINE_FOR[top.type]!),
-        });
+  const headline = top ? awardHeadline(t, top.type, won, compact) : "";
   const laurelTint = top ? laurelColorFor(top.type) : null;
   return (
     <div
       ref={ref}
+      data-harbor-over-art
       className="harbor-awards-corner pointer-events-none absolute bottom-10 end-10 z-10 flex max-w-[38%] items-center justify-end gap-3 text-end"
       title={show ? lines.join(" · ") : undefined}
     >
@@ -185,13 +152,13 @@ function ClassicCorner({
         <>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span
-              className={`truncate font-bold uppercase tracking-[0.18em] text-ink/55 ${compact ? "text-[9.5px]" : "text-[10.5px]"}`}
+              className={`truncate font-bold uppercase tracking-[0.18em] text-ink/90 ${compact ? "text-[9.5px]" : "text-[10.5px]"}`}
             >
               {headline}
             </span>
             {!compact &&
               lines.slice(0, 2).map((l, i) => (
-                <span key={i} className="truncate text-[13px] font-medium text-ink/85">
+                <span key={i} className="truncate text-[13px] font-medium text-ink/90">
                   {l}
                 </span>
               ))}
@@ -216,12 +183,4 @@ function ClassicCorner({
       )}
     </div>
   );
-}
-
-function pluralizeNoun(type: string, n: number, t: ReturnType<typeof useT>): string {
-  const base = NOUN_FOR[type];
-  if (!base) return t(n === 1 ? "Award" : "Awards");
-  if (n === 1) return base;
-  if (base.endsWith("s")) return base;
-  return `${base}s`;
 }

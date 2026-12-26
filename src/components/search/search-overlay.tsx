@@ -7,6 +7,7 @@ import { TvModalClose } from "@/components/tv-modal-close";
 import { tvFocus } from "@/lib/keyboard-navigation";
 import { useT } from "@/lib/i18n";
 import type { Meta } from "@/lib/cinemeta";
+import type { SearchIntent } from "@/lib/search";
 import { useSearch } from "@/lib/search-context";
 import { matchPersonForQuery } from "@/lib/search-top-match";
 import { useView } from "@/lib/view";
@@ -26,6 +27,7 @@ import { ExplorePane, type ExploreFrame } from "./explore-pane";
 import { PersonTopMatch } from "./person-top-match";
 import { PeopleRow } from "./people-row";
 import { collectionForTitle, useCollectionHits } from "./use-collection-hits";
+import { useHeldResults } from "./use-held-results";
 import { RestoringResults } from "./result-list";
 import { MetaList } from "./meta-list";
 import { SearchFilterBar, type SearchFilter, type SearchFilterKey } from "./search-filter-bar";
@@ -61,13 +63,17 @@ export function SearchOverlay() {
     setOpen,
     query,
     setQuery,
-    results,
+    results: found,
     status,
     clear,
     closeForNavigation,
     recordRecent,
     setAiHold,
   } = useSearch();
+  const results = useHeldResults(
+    found,
+    !!found && !!matchPersonForQuery(found.people, found.query, found.topMatch),
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const resultsBodyRef = useRef<HTMLDivElement>(null);
@@ -358,6 +364,14 @@ export function SearchOverlay() {
     status,
   );
 
+  const intentLabel = (intent: NonNullable<SearchIntent>) => {
+    if (intent.kind === "year") return t("Movies from {year}", { year: intent.year });
+    const genre = t(intent.genre);
+    return intent.mediaType === "movie"
+      ? t("{genre} movies", { genre })
+      : t("{genre} shows", { genre });
+  };
+
   const onIntent = () => {
     const intent = currentResults?.intent;
     if (!intent) return;
@@ -427,7 +441,7 @@ export function SearchOverlay() {
   return createPortal(
     <div
       ref={panelRef}
-      className={`fixed inset-0 z-[200] flex flex-col overflow-hidden ${closing ? "pointer-events-none" : ""}`}
+      className={`fixed inset-0 z-[200] flex flex-col overflow-clip ${closing ? "pointer-events-none" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={t("Search")}
@@ -703,7 +717,7 @@ export function SearchOverlay() {
                         {t("Browse")}
                       </span>
                       <span className="text-[15px] font-semibold text-ink">
-                        {currentResults.intent.label}
+                        {intentLabel(currentResults.intent)}
                       </span>
                     </span>
                     <CornerDownLeft size={15} className="ms-auto text-ink-subtle" />
@@ -746,6 +760,9 @@ export function SearchOverlay() {
                             onChange={setMediaFilter}
                           />
                         )}
+                        {mediaFilter === "all" &&
+                          !personMatch &&
+                          currentResults.topMatchPending && <TopMatchRoom />}
                         {mediaFilter === "all" && personMatch ? (
                           <PersonTopMatch
                             person={personMatch}
@@ -911,10 +928,21 @@ export function SearchOverlay() {
   );
 }
 
+/** As high as the large first place, so that the lists do not move when somebody gets it. */
+function TopMatchRoom() {
+  return (
+    <div
+      aria-hidden
+      data-search-top-match-room
+      className="h-[190px] shrink-0 animate-pulse rounded-2xl bg-raised/50 ring-1 ring-edge-soft/40"
+    />
+  );
+}
+
 function LoadingRows() {
   return (
     <div className="harbor-search-section flex flex-col gap-3">
-      <div className="h-[128px] animate-pulse rounded-2xl bg-raised/50 ring-1 ring-edge-soft/40" />
+      <TopMatchRoom />
       {[0, 1, 2, 3].map((i) => (
         <div
           key={i}

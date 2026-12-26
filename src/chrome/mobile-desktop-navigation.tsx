@@ -318,12 +318,7 @@ export function MobileDesktopNavigation({
                   {author && !kid ? (
                     <AvatarImage src={author.avatar} className="size-7 rounded-full object-cover" />
                   ) : (
-                    <ProfileAvatar
-                      profile={activeProfile}
-                      user={user}
-                      fallbackAvatar={null}
-                      size="sm"
-                    />
+                    <ProfileAvatar profile={activeProfile} user={user} size="sm" />
                   )}
                   {author && !kid && dmUnread > 0 && (
                     <DmUnreadBadge count={dmUnread} className="absolute -end-2 -top-1" />

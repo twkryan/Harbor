@@ -1,10 +1,26 @@
 const accountSync: Record<string, string> = {
+  "Bring your profiles, sign-ins and API keys to this TV.":
+    "Porta profili, accessi e chiavi API su questa TV.",
+  "Bringing your things over": "Trasferimento dei tuoi dati",
   "Harbor sync": "Sincronizzazione Harbor",
   "The same Harbor on every device you sign in on.":
     "Lo stesso Harbor su ogni dispositivo a cui accedi.",
   "Sync this device": "Sincronizza questo dispositivo",
-  "Keeps profiles, lists, reading progress and settings the same on all your devices. Passwords, debrid and AI keys, service sign-ins and profile PINs never leave this device.":
-    "Mantiene uguali profili, elenchi, progressi di lettura e impostazioni su tutti i tuoi dispositivi. Password, chiavi debrid e IA, accessi ai servizi e PIN dei profili non lasciano mai questo dispositivo.",
+  "Sync sign-ins": "Sincronizza gli accessi",
+  "Sync paid API keys": "Sincronizza le chiavi API a pagamento",
+  "sync.setupHint": "Porta i tuoi profili, accessi e chiavi API su questo dispositivo.",
+  "sync.tmdbNotice":
+    "Se sincronizzi le chiavi API, il tuo account Harbor condivide questa chiave con gli altri dispositivi.",
+  "sync.stremioNotice":
+    "Se sincronizzi gli accessi, il tuo account Harbor condivide questo accesso con gli altri dispositivi senza condividere la password.",
+  "sync.deviceHint":
+    "Sincronizza profili, elenchi, progressi di lettura e impostazioni. Password, PIN dei profili, segreto client di Trakt, token Cloudflare e altri accessi restano qui. Anche le chiavi a pagamento, salvo se ne attivi la sincronizzazione.",
+  "sync.signInsHint":
+    "Condivide gli accessi a Stremio, Trakt, AniList, MyAnimeList e Simkl tramite il tuo account Harbor senza condividere le password. Se disattivi la funzione, gli accessi vengono rimossi dall’account e restano attivi sui dispositivi.",
+  "sync.paidHint":
+    "Condivide le chiavi a pagamento, come quelle debrid e IA. Se disattivi la funzione, le chiavi vengono rimosse dall’account e restano sui dispositivi.",
+  "sync.paidWarning":
+    "Queste chiavi possono comportare addebiti. Chiunque acceda a un profilo di questo account Harbor può usarle. Il server di Harbor le conserva cifrate.",
   "Sync API keys": "Sincronizza le chiavi API",
   "Shares your keys for TMDB, ratings, subtitles and similar services with your other devices through your Harbor account. Turning this off removes them from the account, not from your devices.":
     "Condivide le tue chiavi per TMDB, valutazioni, sottotitoli e servizi simili con gli altri tuoi dispositivi tramite il tuo account Harbor. Disattivandolo vengono rimosse dall'account, non dai tuoi dispositivi.",

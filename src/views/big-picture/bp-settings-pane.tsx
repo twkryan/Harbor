@@ -299,8 +299,13 @@ export function BpSettingsPane({
       )}
       {cat === "sync" && (
         <p className="max-w-[56ch] text-[clamp(14px,1.9vh,21px)] text-ink-muted">
+          {t("sync.deviceHint")}
+        </p>
+      )}
+      {cat === "discord" && (
+        <p className="max-w-[56ch] text-[clamp(14px,1.9vh,21px)] text-ink-muted">
           {t(
-            "Keeps profiles, lists, reading progress and settings the same on all your devices. Passwords, debrid and AI keys, service sign-ins and profile PINs never leave this device.",
+            "Link Discord once and it works on every device signed in to your Harbor account. Harbor's server keeps the permission, encrypted, until you unlink.",
           )}
         </p>
       )}

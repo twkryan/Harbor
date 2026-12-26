@@ -19,15 +19,15 @@ export function LiveTvRow({ items, onClose }: { items: LiveTvHit[]; onClose: () 
       poster: hit.logo ?? undefined,
       logo: hit.logo ?? undefined,
       background: hit.logo ?? undefined,
-      description: hit.group ? `Live channel · ${hit.group}` : "Live channel",
-      releaseInfo: "Live",
+      description: hit.group ? t("Live channel: {group}", { group: hit.group }) : t("Live channel"),
+      releaseInfo: t("Live"),
     };
     onClose();
     openPlayer({
       meta,
       url: hit.url,
       title: hit.name,
-      subtitle: hit.group ?? "Live",
+      subtitle: hit.group ?? t("Live"),
       notWebReady: true,
     });
   };

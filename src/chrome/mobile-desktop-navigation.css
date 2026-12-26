@@ -823,8 +823,8 @@ html[data-harbor-phone-nav] .music-dock-control-tip {
   }
 
   [data-mobile-chrome] [data-cinema-facts] {
+    --facts-gap: 14px !important;
     flex-wrap: nowrap;
-    column-gap: 10px;
     white-space: nowrap;
   }
 
@@ -835,8 +835,12 @@ html[data-harbor-phone-nav] .music-dock-control-tip {
   [data-mobile-chrome] [data-cinema-facts] > :last-child {
     min-width: 0;
     flex: 0 1 auto;
+  }
+
+  /* A genre that does not fit beside the rest stays away as a whole. */
+  [data-mobile-chrome] [data-cinema-facts] > :last-child > * {
+    max-height: 1lh;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   [data-mobile-chrome] [data-cinema-copy] p {
@@ -1630,8 +1634,13 @@ html[data-harbor-phone-nav] .music-dock-control-tip {
   border-radius: 8px;
 }
 
-[data-mobile-search] [data-search-top-match] {
+[data-mobile-search] :is([data-search-top-match], [data-search-top-match-room]) {
   border-radius: 14px;
+}
+
+/* As high as the card that takes this place, so that the lists below stay where they are. */
+[data-mobile-search] [data-search-top-match-room] {
+  height: 79px;
 }
 
 [data-mobile-search] [data-search-quick-rail] > button {

@@ -160,7 +160,10 @@ export function MusicMast({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const next = query.trim();
-    if (!next) return;
+    if (!next) {
+      inputRef.current?.focus();
+      return;
+    }
     setDismissed(true);
     inputRef.current?.blur();
     rememberMusicSearch(next, scope);

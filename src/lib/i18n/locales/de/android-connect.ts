@@ -1,5 +1,14 @@
 const androidConnect: Record<string, string> = {
+  "tvSetup.encrypted": "Die Verbindung ist verschlüsselt. Dein Handy braucht Internet.",
+  "tvSetup.enter": "Gib den Code vom Fernseher ein",
+  "tvSetup.offline": "Harbor ist nicht erreichbar. Neuer Versuch folgt.",
   "devices.external": "Externe Streamingserver",
+  "devices.processingIntro":
+    "Ein gekoppelter Computer kann das Bild anpassen und Shader anwenden, bevor er das Video an deinen Fernseher sendet.",
+  "devices.processingPair": "Kein Computer gekoppelt. Kopple einen unter „{devices}“.",
+  "devices.processingSharing": "Aktiviere auf {name} in Harbor die Option „{setting}“.",
+  "devices.processingOffline":
+    "{name} ist offline. Öffne Harbor auf diesem Computer und prüfe, ob beide Geräte im selben Netzwerk sind.",
   "devices.useProcessing": "Zur Verarbeitung nutzen",
   "devices.useP2p": "Für P2P nutzen",
   "devices.prefer": "Ausgewählte Server bevorzugen",

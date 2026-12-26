@@ -4,17 +4,22 @@ import { BackToTop } from "@/components/back-to-top";
 import { CatalogRows, MAX_PER_ROW } from "@/components/catalog/catalog-rows";
 import { CatalogCustomizeBar } from "@/components/catalog/customize-bar";
 import { CinemaHero } from "@/components/cinema-hero";
+import { NothingCame } from "@/components/nothing-came";
 import { ScrollRootContext } from "@/components/row";
 import { TmdbNudge } from "@/components/nudge";
 import { blackAndWhitePage } from "@/lib/black-and-white";
 import type { Meta } from "@/lib/cinemeta";
 import { loadCatalogShelves } from "@/lib/cinemeta-catalog";
-import { CatalogError } from "@/components/catalog/catalog-error";
 import { useHideAnimeMetas } from "@/lib/anime-hide";
 import { recentlyPlayed } from "@/lib/playback-history";
 import { useT } from "@/lib/i18n";
 import { listPager } from "@/lib/list-pager";
-import { CATALOG_REQUEST_TIMEOUT_MS, upsertOrdered, withTimeout } from "@/lib/progressive-rows";
+import {
+  CATALOG_REQUEST_TIMEOUT_MS,
+  upsertOrdered,
+  withoutRepeats,
+  withTimeout,
+} from "@/lib/progressive-rows";
 import {
   hasPageRowChanges,
   PAGE_HERO,
@@ -23,7 +28,7 @@ import {
   usePageRows,
 } from "@/lib/page-rows";
 import { SectionEditBar } from "@/components/catalog/section-edit-bar";
-import { useSettings } from "@/lib/settings";
+import { useTmdbPageSettings } from "@/lib/tmdb-page-settings";
 import { useScrollMemory } from "@/lib/view";
 import { useCollectionRowsForPage } from "@/lib/page-collection-rows";
 import { buildMovieHero, HERO_POOL_TARGET, movieSpecs, rotateDaily } from "./movies/movie-specs";
@@ -35,6 +40,7 @@ type MovieRow = {
   key: string;
   title: string;
   metas: Meta[];
+  limit?: number;
   page: number;
   hasMore: boolean;
   fetcher?: (page: number) => Promise<Meta[]>;
@@ -42,7 +48,7 @@ type MovieRow = {
 };
 
 export function Movies({ active = true }: { active?: boolean }) {
-  const { settings } = useSettings();
+  const settings = useTmdbPageSettings();
   const t = useT();
   const pageRows = usePageRows("movies");
   const [reload, setReload] = useState(0);
@@ -131,22 +137,23 @@ export function Movies({ active = true }: { active?: boolean }) {
         {
           key: "cinemeta-top",
           title: "Top Movies",
-          metas: top.slice(0, 30),
+          metas: top,
+          limit: MAX_PER_ROW,
           page: 1,
           hasMore: false,
           fetcher: listPager(top),
         },
       ];
       for (let i = 0; i < genreList.length; i++) {
-        const list = byGenre[i] ?? [];
-        if (list.length === 0) continue;
+        if (byGenre[i].length === 0) continue;
         built.push({
           key: `cinemeta-genre-${genreList[i].toLowerCase().replace(/[^a-z]/g, "")}`,
           title: `Top ${genreList[i]}`,
-          metas: list.slice(0, 30),
+          metas: byGenre[i],
+          limit: MAX_PER_ROW,
           page: 1,
           hasMore: false,
-          fetcher: listPager(list),
+          fetcher: listPager(byGenre[i]),
         });
       }
       built.push({
@@ -178,7 +185,7 @@ export function Movies({ active = true }: { active?: boolean }) {
     if (!row || !row.fetcher || !row.hasMore || row.metas.length >= MAX_PER_ROW) return;
     loadingRef.current.add(rowKey);
     const next = row.page + 1;
-    row
+    return row
       .fetcher(next)
       .then((more) => {
         setRows((rs) =>
@@ -209,23 +216,13 @@ export function Movies({ active = true }: { active?: boolean }) {
   const top10 = useMemo(() => shownTrending.slice(0, 10), [shownTrending]);
 
   const restRows = useMemo(() => {
-    const seen = new Set<string>();
-    for (const m of hero) seen.add(m.id);
-    if (top10.length > 0) {
-      for (const m of top10) seen.add(m.id);
-    }
-    return rows
-      .filter((r) => r.key !== "trending" || top10.length === 0)
-      .map((r) => {
-        const dedupedMetas = r.metas.filter((m) => {
-          if (seen.has(m.id)) return false;
-          seen.add(m.id);
-          return true;
-        });
-        return { ...r, metas: dedupedMetas };
-      })
-      .filter((r) => r.metas.length >= 4);
-  }, [rows, hero, top10]);
+    const { custom } = pageRows;
+    return withoutRepeats(
+      rows.filter((r) => r.key !== "trending" || top10.length === 0),
+      custom,
+      custom.hidden.includes("top10") ? hero : [...hero, ...top10],
+    );
+  }, [rows, hero, top10, pageRows.custom]);
 
   const movieCollections = useCollectionRowsForPage("movies");
   const collectionRows = useMemo<MovieRow[]>(
@@ -299,7 +296,12 @@ export function Movies({ active = true }: { active?: boolean }) {
             />
           )}
           {!settings.tmdbKey && <TmdbNudge />}
-          {settled && failed && <CatalogError onRetry={() => setReload((n) => n + 1)} />}
+          {settled && failed && (
+            <NothingCame
+              title={t("Couldn't load movies")}
+              onRetry={() => setReload((n) => n + 1)}
+            />
+          )}
           <CatalogRows
             rows={catalogRows}
             editMode={pageRows.editMode}

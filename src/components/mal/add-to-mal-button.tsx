@@ -88,11 +88,11 @@ export function AddToMalButton({ harborId, title }: { harborId: string; title: s
   };
 
   const remove = async () => {
+    setMenuOpen(false);
     if (!(await confirmTrackerRemoval(t, title, "MyAnimeList"))) return;
     setBusy(true);
     const prevStatus = status;
     setStatus(null);
-    setMenuOpen(false);
     try {
       if (!(await deleteListEntry(malId))) throw new Error("MyAnimeList did not confirm removal.");
       notifyTrackerStatusChanged();

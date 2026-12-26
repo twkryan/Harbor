@@ -14,6 +14,11 @@ import { useView } from "@/lib/view";
 
 const formatSize = (bytes: number) => (bytes ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : "");
 
+function kindLabel(kind: CloudItem["kind"], t: ReturnType<typeof useT>) {
+  if (kind === "torrents") return t("Torrents");
+  return kind === "usenet" ? t("Usenet") : t("Web downloads");
+}
+
 export function TorboxTab() {
   const t = useT();
   const { settings } = useSettings();
@@ -211,7 +216,7 @@ export function TorboxTab() {
               <span className="shrink-0 text-xs text-ink-muted">
                 {file
                   ? formatSize(file.size)
-                  : `${item.kind} · ${t("{n} videos", { n: playable.length })}`}
+                  : `${kindLabel(item.kind, t)} · ${t("{n} videos", { n: playable.length })}`}
               </span>
             </button>
           );

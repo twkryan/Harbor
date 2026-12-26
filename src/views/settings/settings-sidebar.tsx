@@ -1,11 +1,9 @@
 import { ChevronRight } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PairedNavigation, pairedPage } from "./paired-navigation";
 import { HarborMark } from "@/components/icons/harbor-mark";
 import uploadGlyph from "@/assets/nav-icons/download.svg?raw";
 import { resizeAvatar } from "./account/avatar-utils";
-import { pushAvatarToEcosystem } from "@/lib/account/avatar-sync";
-import { updateNuvioProfile } from "@/lib/nuvio/nuvio-profiles";
 import { isNuvioProviderActive } from "@/lib/active-profile-id";
 import { ProfileAvatar, SubtitleText } from "@/chrome/account-menu/account-menu-parts";
 import { useAuth } from "@/lib/auth";
@@ -134,24 +132,15 @@ function RailAccount() {
   const { activeProfile, updateProfile } = useProfiles();
   const [author, setAuthor] = useState(currentAuthor);
   useEffect(() => subscribeAuthor(() => setAuthor(currentAuthor())), []);
-  const { settings, update } = useSettings();
+  const { settings } = useSettings();
   const isNuvio = settings.accountProvider === "nuvio" || isNuvioProviderActive();
-  const harborAvatar =
-    isNuvio || settings.harborAvatar?.startsWith("/kids/avatars/") ? null : settings.harborAvatar;
   const onPickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     try {
       const dataUrl = await resizeAvatar(file, 320);
-      void pushAvatarToEcosystem(dataUrl);
-      if (isNuvio) {
-        const slot = activeProfile ? parseInt(activeProfile.id.replace(/\D/g, ""), 10) || 1 : 1;
-        void updateNuvioProfile(slot, { avatarUrl: dataUrl });
-      } else {
-        update({ harborAvatar: dataUrl });
-        if (activeProfile) updateProfile(activeProfile.id, { avatar: dataUrl });
-      }
+      if (activeProfile) updateProfile(activeProfile.id, { avatar: dataUrl });
     } catch (err) {
       console.warn("[avatar] resize failed", err);
     }
@@ -171,12 +160,7 @@ function RailAccount() {
         aria-label={t("Change your picture")}
         className="hset-rail-me-avatar"
       >
-        <ProfileAvatar
-          profile={activeProfile}
-          user={isNuvio ? null : user}
-          fallbackAvatar={isNuvio ? null : harborAvatar}
-          size="lg"
-        />
+        <ProfileAvatar profile={activeProfile} user={isNuvio ? null : user} size="lg" />
         <span
           aria-hidden
           className="hset-rail-me-swap"
@@ -241,9 +225,21 @@ function SectionRow({
   );
 }
 
+/** Scrolls only the list itself, and only when the row is not in sight already. */
+function bringIntoList(list: HTMLElement, row: HTMLElement) {
+  const box = list.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  if (at.top >= box.top && at.bottom <= box.bottom) return;
+  // A row cut by the edge was probably just pressed: it moves only as far as it must.
+  if (at.top > box.top && at.top < box.bottom) list.scrollTop += at.bottom - box.bottom;
+  else if (at.bottom > box.top && at.bottom < box.bottom) list.scrollTop += at.top - box.top;
+  else list.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+}
+
 export function SettingsSidebar({
   active,
   activeTab,
+  shown = true,
   meta,
   mobile = false,
   query = "",
@@ -252,6 +248,8 @@ export function SettingsSidebar({
 }: {
   active: SectionId;
   activeTab: string | null;
+  /** False while the menu is out of sight; its place is looked up when it comes back. */
+  shown?: boolean;
   mobile?: boolean;
   meta: Record<SectionId, { label: string; sub: string }>;
   query?: string;
@@ -271,7 +269,7 @@ export function SettingsSidebar({
     setOpenBands((current) =>
       current.has(activeBand) ? current : new Set([...current, activeBand]),
     );
-  }, [activeBand, active, searching]);
+  }, [activeBand, active, searching, shown]);
   const toggleBand = (band: string) =>
     setOpenBands((current) => {
       const next = new Set(current);
@@ -279,6 +277,20 @@ export function SettingsSidebar({
       else next.add(band);
       return next;
     });
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const showPlace = useRef(false);
+  useLayoutEffect(() => {
+    showPlace.current = shown && !searching;
+  }, [active, activeTab, shown, searching]);
+  // The group of the page may open one step later, so the wish waits until the row is drawn.
+  // Groups that are opened or closed by hand find no wish and move nothing.
+  useLayoutEffect(() => {
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!showPlace.current || !listRef.current || !row?.getBoundingClientRect().height) return;
+    showPlace.current = false;
+    bringIntoList(listRef.current, row);
+  }, [active, activeTab, shown, searching, openBands]);
 
   if (searching) {
     const sections = matches ?? [];
@@ -359,7 +371,7 @@ export function SettingsSidebar({
       ) : (
         <RailAccount />
       )}
-      <div className="hset-rail-nav" key="browse">
+      <div ref={listRef} className="hset-rail-nav" key="browse">
         {bands().map((group) => {
           const band = paired
             ? { ...group, sections: group.sections.filter((id) => pairedPage(id)) }

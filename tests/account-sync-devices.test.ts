@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { startSyncServer } from "./account-sync-server.mjs";
 
 type Device = { run: (code: string) => Promise<any>; sync: () => Promise<any>; kill: () => void };
@@ -11,10 +11,12 @@ const children = new Set<ChildProcess>();
 before(async () => {
   server = await startSyncServer();
 });
-after(() => {
+// Each device takes some 200 MB, so none outlives its test.
+afterEach(() => {
   for (const child of children) child.kill();
-  server.close();
+  children.clear();
 });
+after(() => server.close());
 
 async function device(
   platform: string,
@@ -171,6 +173,42 @@ test("a device that joins with key sync off never sends its keys", async () => {
   assert.equal(await laptop.run("settings.tmdbKey"), "tmdb-6");
 });
 
+test("the keys of a profile with a Harbor account of its own stay out of the main one", async () => {
+  const [pc, laptop] = await household("house", "desktop", "desktop");
+  const lee = "roster.profiles.find((p) => p.name === 'Lee').id";
+  const write = (patch: string) => `layout.writeSettingsFor(${lee}, ${patch})`;
+  const read = `layout.readSettingsFor(${lee})`;
+  await pc.run(
+    `roster.profiles.push({ ...roster.profiles[0], id: "p_lee", name: "Lee", isPrimary: false, settingsLinked: false }); saveRoster()`,
+  );
+  await pc.run(write(`{ tmdbKey: "lee-1", hideSpoilers: true }`));
+  await pc.run(`edit({ tmdbKey: "house-1" })`);
+  for (const d of [pc, laptop, pc]) await d.sync();
+  assert.equal(await laptop.run(`${read}.tmdbKey`), "lee-1");
+
+  await pc.run(`signIn("lee", "p_lee")`);
+  await pc.run(write(`{ tmdbKey: "lee-2", omdbKey: "lee-3", uiScale: 1.2 }`));
+  for (const d of [pc, laptop, pc, laptop]) await d.sync();
+  const sent = server.requests.filter((r: any) => r.user === "house" && r.path.endsWith("/push"));
+  assert.ok(!sent.some((r: any) => /lee-2|lee-3/.test(r.body)));
+  const last = sent
+    .flatMap((r: any) => JSON.parse(r.body).writes)
+    .filter((w: any) => w.value?.fields?.hideSpoilers === true)
+    .at(-1);
+  assert.ok(!("tmdbKey" in last.value.fields), "what was sent before is taken back");
+  assert.deepEqual(await pc.run(`[${read}.tmdbKey, ${read}.omdbKey]`), ["lee-2", "lee-3"]);
+  assert.equal(await laptop.run(`${read}.tmdbKey`), "lee-1");
+
+  // A device where Lee is not signed in cannot bring its keys back in, nor start a tug of war.
+  await laptop.run(write(`{ syncApiKeys: true }`));
+  for (const d of [laptop, pc, laptop, pc]) await d.sync();
+  assert.equal(await pc.run(`${read}.tmdbKey`), "lee-2");
+  const quiet = server.requests.filter((r: any) => r.path.endsWith("/push")).length;
+  for (const d of [laptop, pc, laptop, pc]) await d.sync();
+  assert.equal(server.requests.filter((r: any) => r.path.endsWith("/push")).length, quiet);
+  assert.deepEqual(await laptop.run("[settings.tmdbKey, settings.syncApiKeys]"), ["house-1", true]);
+});
+
 test("two devices changing different settings at once both keep their change", async () => {
   const [pc, laptop] = await household("b", "desktop", "desktop");
   await pc.sync();
@@ -218,6 +256,73 @@ test("the same person's profile is recognised instead of duplicated", async () =
   await phone.sync();
   assert.equal(await phone.run(`watched.readWatchedByMap().tt1.p`), "p_ph_kid");
 });
+
+/** Two computers with Robin, who has settings of their own with a key in them. `left` names what is kept under their id. */
+async function withRobin(account: string) {
+  const [pc, laptop] = await household(account, "desktop", "desktop");
+  await pc.run(
+    `roster.profiles.push({ ...roster.profiles[0], id: "p_robin", name: "Robin", isPrimary: false, settingsLinked: false });
+    saveRoster();
+    localStorage.setItem("harbor.settings.p_robin", "{}");
+    localStorage.setItem("harbor.settings-secrets.v1.p_robin", '{"tmdbKey":"robins-key"}')`,
+  );
+  for (const d of [pc, laptop, pc]) await d.sync();
+  const syncId: string = await pc.run(
+    `JSON.parse(localStorage.getItem("harbor.sync.idmap")).p_robin`,
+  );
+  const names = async (d: Device): Promise<string[]> =>
+    JSON.parse(await d.run("stored()")).map(([name]: [string]) => name);
+  for (const d of [pc, laptop]) {
+    await d.run(`parked.park("${syncId}:home", { rows: ["a row"] }, 1)`);
+    const kept = (await names(d)).filter((name) => name.includes(syncId));
+    for (const kind of ["sync.base.", "sync-base-keys.v1.", "sync.parked."])
+      assert.ok(
+        kept.some((name) => name.startsWith(`harbor.${kind}`)),
+        kind,
+      );
+  }
+  return {
+    pc,
+    laptop,
+    names,
+    left: async (d: Device) => (await names(d)).filter((name) => name.includes(syncId)),
+  };
+}
+
+test("a removed profile leaves no copy of its keys, also where others hear of it", async () => {
+  const { pc, laptop, names, left } = await withRobin("robin");
+  await pc.run(`removeProfile("p_robin")`);
+  assert.deepEqual(await left(pc), []);
+  for (const d of [pc, laptop, pc]) await d.sync();
+  assert.equal(await laptop.run("roster.profiles.length"), 1);
+  for (const d of [pc, laptop]) {
+    assert.deepEqual(await left(d), []);
+    const bases = (await names(d)).filter((name) => name.startsWith("harbor.sync.base."));
+    assert.ok(bases.length > 0, "what belongs to who stays is still there");
+  }
+});
+
+for (const [answer, status] of [
+  ["taken", "ok"],
+  ["refused", 413],
+] as const)
+  test(`a profile removed while its settings are on their way leaves no copy of its keys, ${answer}`, async () => {
+    const { pc, left } = await withRobin(`robin-${answer}`);
+    const sent = await pc.run(
+      `(async () => {
+      localStorage.setItem("harbor.settings-secrets.v1.p_robin", '{"tmdbKey":"robins-next-key"}');
+      engine.queueChangedSections();
+      net.state = ${JSON.stringify(status)};
+      const push = engine.runPush();
+      removeProfile("p_robin");
+      return push;
+    })()`,
+    );
+    assert.equal(sent.ok, status === "ok", JSON.stringify(sent));
+    if (sent.ok) assert.ok(server.requests.some((r: any) => r.body.includes("robins-next-key")));
+    else assert.equal(sent.reason, "server");
+    assert.deepEqual(await left(pc), []);
+  });
 
 test("lists, pins and reading progress merge, and deleting stays deleted", async () => {
   const [pc, phone] = await household("e", "desktop", "phone");
@@ -501,7 +606,7 @@ test("uploads hold only the documented fields", async () => {
   );
   for (const [name, scope] of keyish)
     if (name !== "syncApiKeys")
-      assert.ok(["key", "secret", "device"].includes(scope), `${name} is ${scope}`);
+      assert.ok(["key", "paid", "secret", "device"].includes(scope), `${name} is ${scope}`);
   // Keys that spend money or open an account must not join the synced ones by accident.
   const synced = Object.entries(SETTING_SCOPES).flatMap(([k, s]) => (s === "key" ? [k] : []));
   assert.deepEqual(synced.sort(), [
@@ -598,6 +703,19 @@ test("restarting a device neither drops the others from the account nor sends an
   const keys = sent.flatMap((r: any) => JSON.parse(r.body).writes.map((w: any) => w.key));
   assert.ok(!keys.includes("account:devices"), keys.join());
   assert.equal(await again.run("host.hostTrustStore().peers().length"), 1);
+});
+
+test("what waits for one account is not sent to the next one that signs in", async () => {
+  const [pc] = await household("waits", "desktop");
+  await pc.sync();
+  await pc.run(`set({ hideSpoilers: true }); engine.queueChangedSections()`);
+  await pc.run(`signIn("next")`);
+  const pushed = await pc.run("engine.runPush()");
+  assert.deepEqual(
+    server.requests.filter((r: any) => r.user === "next").map((r: any) => r.path),
+    [],
+  );
+  assert.deepEqual(pushed, { ok: false, reason: "auth" });
 });
 
 test("another account never receives the last account's devices", async () => {

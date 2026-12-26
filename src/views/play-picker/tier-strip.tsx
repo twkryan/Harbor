@@ -1,8 +1,10 @@
-import { useT } from "@/lib/i18n";
 import { Info, Zap } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { chosen } from "@/lib/chosen";
 import { FormatBadge } from "@/components/format-badge";
+import { besideAnchor, type BesidePlace } from "@/lib/beside-anchor";
+import { useT } from "@/lib/i18n";
 import { useDebridClients } from "@/lib/debrid/registry";
 import type { ScoredStream, Tier } from "@/lib/streams/types";
 import {
@@ -36,23 +38,23 @@ export function TierStrip({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
-        <p className="text-[12px] font-bold uppercase tracking-[0.32em] text-ink-subtle">
+        <p className="text-[12px] font-bold uppercase tracking-[0.32em] text-ink-muted">
           {t("Switch quality")}
         </p>
         <QualityDisclaimer />
         {langFilterSlot}
       </div>
       <div className="flex flex-wrap gap-2.5">
-        {tiers.map((t) => {
-          const stream = byTier[t]!;
-          const isActive = selected === t;
+        {tiers.map((tier) => {
+          const stream = byTier[tier]!;
+          const isActive = selected === tier;
           const cachedHere = debrids.some((d) => stream.cached[d.slug]) || hasCachedMarker(stream);
           const trulyInstantHere =
             (stream.url != null && !stream.infoHash && !hasUncachedMarker(stream)) ||
             debrids.some((d) => stream.inLibrary[d.slug]);
           const sizeStr = stream.size != null ? formatSize(stream.size) : null;
-          const badgeKind = streamLeadBadge(stream, t);
-          const accent = streamLeadLabel(stream, t);
+          const badgeKind = streamLeadBadge(stream, tier);
+          const accent = t(streamLeadLabel(stream, tier));
           const statusLabel = trulyInstantHere
             ? instantLabel
             : cachedHere
@@ -60,13 +62,14 @@ export function TierStrip({
               : cacheLabel;
           return (
             <button
-              key={t}
-              onClick={() => onSelect(t)}
+              key={tier}
+              onClick={() => onSelect(tier)}
               className={`group flex min-h-[56px] items-center gap-3 rounded-lg border px-4 py-2.5 text-start transition-[border-color,background-color,opacity] duration-200 ${
                 isActive
                   ? "border-ink/35 bg-ink/[0.05]"
                   : "border-edge-soft hover:border-edge hover:bg-canvas/60"
-              } ${cachedHere ? "" : "opacity-65 hover:opacity-90"}`}
+              }`}
+              {...chosen(isActive)}
             >
               <FormatBadge kind={badgeKind} size="lg" />
               <div className="flex flex-col items-start gap-0.5">
@@ -77,7 +80,7 @@ export function TierStrip({
                 >
                   {accent}
                 </span>
-                <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.04em] text-ink-subtle">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.04em] text-ink-muted">
                   {trulyInstantHere ? (
                     <Zap size={10} fill="currentColor" strokeWidth={0} className="text-accent/80" />
                   ) : cachedHere ? (
@@ -98,9 +101,7 @@ function QualityDisclaimer() {
   const t = useT();
   const wrapRef = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number; place: "above" | "below" } | null>(
-    null,
-  );
+  const [pos, setPos] = useState<(BesidePlace & { left: number }) | null>(null);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -108,13 +109,11 @@ function QualityDisclaimer() {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
-    const desiredHeight = 168;
-    const place: "above" | "below" = rect.top - desiredHeight - 10 > 12 ? "above" : "below";
+    const place = besideAnchor(rect, { first: "above", enough: 168 });
     const width = 320;
-    const top = place === "above" ? rect.top - 10 - desiredHeight : rect.bottom + 10;
     let left = rect.left + rect.width / 2 - width / 2;
     left = Math.max(12, Math.min(left, vw - width - 12));
-    setPos({ top, left, place });
+    setPos({ ...place, left });
   }, [open]);
 
   useEffect(() => {
@@ -132,14 +131,14 @@ function QualityDisclaimer() {
       onFocus={() => setOpen(true)}
       onBlur={() => setOpen(false)}
       tabIndex={0}
-      className="inline-flex shrink-0 items-center text-ink-subtle/70 transition-colors hover:text-ink-muted cursor-help outline-none"
+      className="inline-flex shrink-0 items-center text-ink-muted transition-colors hover:text-ink cursor-help outline-none"
     >
       <Info size={13} strokeWidth={2.2} />
       {open &&
         pos &&
         createPortal(
           <div
-            style={{ top: pos.top, left: pos.left, width: 320 }}
+            style={{ ...pos, width: 320 }}
             className="pointer-events-none fixed z-[145] flex flex-col gap-2 rounded-xl border border-edge bg-elevated/97 px-4 py-3.5 text-start shadow-[0_18px_50px_-15px_rgba(0,0,0,0.7)] animate-popover-in"
           >
             <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-accent">

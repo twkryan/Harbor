@@ -1,5 +1,6 @@
-import { useT } from "@/lib/i18n";
+import { TvMenuKeys } from "@/components/tv-modal-close";
 import type { Meta } from "@/lib/cinemeta";
+import { useT } from "@/lib/i18n";
 
 export function DebridDownModal({
   meta,
@@ -13,7 +14,8 @@ export function DebridDownModal({
   const t = useT();
   const backdrop = meta.background || meta.poster;
   return (
-    <main className="fixed inset-0 z-[120] overflow-hidden bg-black">
+    <main data-tv-focus-scope className="fixed inset-0 z-[120] overflow-hidden bg-black">
+      <TvMenuKeys onClose={onBack} />
       {backdrop && (
         <img
           src={backdrop}

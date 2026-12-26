@@ -1,3 +1,7 @@
+import discoverWords from "./ko/discover-words";
+import playerWords from "./ko/player-words";
+import pickerWords from "./ko/picker-words";
+import sourceFailure from "./ko/source-failure";
 import interfaceFill from "./ko/interface-fill";
 import interfaceFill2 from "./ko/interface-fill-2";
 import accountSync from "./ko/account-sync";
@@ -5,9 +9,16 @@ import letterboxd from "./ko/letterboxd";
 import profilePrivacy from "./ko/profile-privacy";
 import readerTools from "./ko/reader-tools";
 import seekSteps from "./ko/seek-steps";
+import searchShortcuts from "./ko/search-shortcuts";
+import torboxLibrary from "./ko/torbox-library";
+import noSources from "./ko/no-sources";
+import libraryDetails from "./ko/library-details";
 import episodeHeatmap from "./ko/episode-heatmap";
 import screensaver from "./ko/screensaver";
 import reviews from "./ko/reviews";
+import personWords from "./ko/person-words";
+import simklRemoval from "./ko/simkl-removal";
+import listRemoval from "./ko/list-removal";
 import playOrders from "./ko/play-orders";
 import pickerModern from "./ko/picker-modern";
 import androidConnect from "./ko/android-connect";
@@ -128,6 +139,10 @@ const ko: Record<string, string> = {
     "재생이 시작될 때 연령 등급과 콘텐츠 안내를 표시합니다.",
   ...gameCommunity,
   ...episodeHeatmap,
+  ...searchShortcuts,
+  ...torboxLibrary,
+  ...noSources,
+  ...libraryDetails,
   ...screensaver,
   ...torrentDialog,
   "nav.games": "게임",
@@ -143,7 +158,6 @@ const ko: Record<string, string> = {
   Translations: "번역",
   "Translating…": "번역 중…",
   "Showing {lang}": "{lang} 표시 중",
-  "Show all": "모두 표시",
   "games.download.speed.title": "다운로드 속도",
   "games.download.speed.note":
     "이 프로필의 직접 다운로드와 토렌트가 함께 사용하는 제한입니다. 개별 토렌트의 제한은 더 낮을 수 있습니다.",
@@ -395,6 +409,9 @@ const ko: Record<string, string> = {
   ...hdrAuto,
   ...androidConnect,
   ...reviews,
+  ...personWords,
+  ...simklRemoval,
+  ...listRemoval,
   ...queueBasket,
   ...smartPicture,
   ...liveWeb,
@@ -456,6 +473,12 @@ const ko: Record<string, string> = {
     "Refract가 시청 목록 변경을 확인하지 못했습니다. 다시 시도하세요.",
   "Refract HTTP {status}": "Refract HTTP {status}",
   ...readerTools,
+  ...themeHarbor,
+  ...discoverWords,
+  ...playerWords,
+  ...pickerWords,
+  ...awardWords,
+  ...sourceFailure,
   ...profilePrivacy,
   ...letterboxd,
   ...accountSync,
@@ -467,3 +490,5 @@ export default ko;
 import videoCast from "./ko/video-cast";
 import castStudio from "./ko/cast-studio";
 import externalAudio from "./ko/external-audio";
+import themeHarbor from "./ko/theme-harbor";
+import awardWords from "./ko/award-words";

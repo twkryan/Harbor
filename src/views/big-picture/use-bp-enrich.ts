@@ -6,12 +6,15 @@ import { useEffect, useMemo, useState } from "react";
 import type { Meta } from "@/lib/cinemeta";
 import { useSettings } from "@/lib/settings";
 import { tmdbDetails, type TmdbDetail } from "@/lib/providers/tmdb/tmdb-details";
+import { recentFailures } from "@/lib/recent-failures";
 
 // One focus change can request the same record for the backdrop, the
 // spotlight and the open page. Share both the request and its parsed result.
 // Limit the lifetime of cast, gallery and recommendation arrays on long rails.
-type Entry = { expires: number; detail: TmdbDetail | null };
+type Entry = { expires: number; detail: TmdbDetail };
+const failures = recentFailures();
 function enrichment(apiKey: string, scope: string) {
+  failures.clear();
   const cache = new Map<string, Entry>();
   const pending = new Map<string, Promise<TmdbDetail | null>>();
   const keyOf = ({ type, id }: Pick<Meta, "type" | "id">) => type + ":" + id;
@@ -21,7 +24,7 @@ function enrichment(apiKey: string, scope: string) {
     const entry = lruGet(cache, key);
     if (entry && entry.expires > Date.now()) return entry.detail;
     cache.delete(key);
-    return undefined;
+    return failures.has(key) ? null : undefined;
   };
   const load = (meta: Meta, retryMissing = false) => {
     if (!apiKey || !meta.id) return Promise.resolve(null);
@@ -34,7 +37,10 @@ function enrichment(apiKey: string, scope: string) {
       .catch(() => null)
       .then((detail) => {
         pending.delete(key);
-        lruSet(cache, key, { detail, expires: Date.now() + (detail ? 300_000 : 15_000) }, 24);
+        if (detail) {
+          failures.answered(key);
+          lruSet(cache, key, { detail, expires: Date.now() + 300_000 }, 24);
+        } else failures.add(key);
         return detail;
       });
     pending.set(key, request);

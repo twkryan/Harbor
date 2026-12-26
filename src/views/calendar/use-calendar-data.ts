@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 
 type Args = {
   source: Settings["calendarSource"];
+  profileId: string | null;
   authKey: string | null;
   traktConnected: boolean;
   simklConnected: boolean;
@@ -17,6 +18,7 @@ type Args = {
 
 export function useCalendarData({
   source,
+  profileId,
   authKey,
   traktConnected,
   simklConnected,
@@ -29,10 +31,13 @@ export function useCalendarData({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const prevSourceRef = useRef(source);
+  // The accounts of Trakt and Simkl belong to all profiles, the library to one.
+  const owner = source === "library" ? profileId : null;
+  const shown = `${owner}:${source}`;
+  const prevShownRef = useRef(shown);
 
-  if (prevSourceRef.current !== source) {
-    prevSourceRef.current = source;
+  if (prevShownRef.current !== shown) {
+    prevShownRef.current = shown;
     setItems([]);
     setLoading(true);
     setError(null);
@@ -207,6 +212,7 @@ export function useCalendarData({
     };
   }, [
     source,
+    owner,
     authKey,
     traktConnected,
     simklConnected,

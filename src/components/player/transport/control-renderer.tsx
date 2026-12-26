@@ -272,7 +272,6 @@ export function renderControl(id: PlayerControlId, ctx: ControlContext): ReactNo
       const logo = ctx.titleLogo;
       const titleNode = logo ? (
         <TitleWordmark
-          key={logo}
           src={logo}
           alt={primary}
           maxHeight={Math.round(42 * scale)}
@@ -555,6 +554,7 @@ export function renderControl(id: PlayerControlId, ctx: ControlContext): ReactNo
         <SubtitleMenu
           engine={ctx.engine}
           tracks={ctx.snap.subtitleTracks}
+          pictureSubtitlesOnly={ctx.snap.pictureSubtitlesOnly}
           selectedId={ctx.snap.subtitleTracks.find((t) => t.selected)?.id ?? null}
           delaySec={ctx.snap.subDelaySec}
           onSelect={ctx.onSubtitle}

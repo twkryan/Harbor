@@ -1,3 +1,5 @@
+import { BP_TILE_BOX, bpBoxCss } from "./bp-art";
+
 export const BP_TOKENS = `
 [data-bp-root] {
   --bp-void: color-mix(in oklab, var(--color-canvas) 78%, #000 22%);
@@ -170,6 +172,25 @@ export const BP_TOKENS = `
   }
 }
 
+html[data-theme-mode="light"] [data-bp-player-surface] {
+  --color-canvas: #0c0c0f;
+}
+
+[data-bp-root] [data-bp-processing] [data-bp-rail-row][data-bp-row] {
+  content-visibility: visible;
+}
+
+[data-bp-processing] [data-bp-rail-row] > span:first-child {
+  font-size: clamp(15px, 2.1vh, 23px);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+}
+
+[data-bp-processing] [data-bp-scroll-x] button > span {
+  font-size: clamp(14px, 1.95vh, 22px);
+}
+
 /* Words over a picture or a video stay light on a dark fade in a light theme too:
    dark ink on whatever the artwork holds cannot be read from a sofa. Written out, since
    older TVs drop a rule that uses :is(). */
@@ -235,6 +256,38 @@ html[data-theme-mode="light"] [data-bp-player-surface] {
   --bp-hero-give: clamp(56px, calc(50vh - 408px), 132px);
 }
 
+/* Off the television, the hero of a page never takes the room of the first row.
+   --bp-first-row is one row of posters as it stands on the page: the see-all's
+   overhang, the heading, the paddings and a grown card with its ring. A page asks
+   for its own hero height and gets it when that row still ends above --bp-hint-h.
+   A 1080p laptop at 150 percent and a 4K panel at 300 percent both lay out at
+   1280x720, where the posters used to end 151px inside the hint bar.
+   207px is what the logo, the facts and two lines of overview need. Only a small
+   window is too low for both, and there the words win. */
+[data-bp-root]:not([data-bp-tv]) {
+  --bp-first-row: calc(
+    22px + var(--bp-row-title) * 1.25 + clamp(4px, 0.5vh, 10px) + clamp(12px, 1.5vh, 24px) +
+      ${bpBoxCss(BP_TILE_BOX.poster)} * 1.52
+  );
+  --bp-hero-room: max(
+    207px,
+    calc(100vh - var(--bp-page-top) - var(--bp-first-row) - var(--bp-hint-h))
+  );
+}
+[data-bp-root]:not([data-bp-tv]) [data-bp-hero-box] {
+  --bp-hero-h: min(clamp(300px, 42vh, 430px), var(--bp-hero-room));
+  height: var(--bp-hero-h);
+}
+
+/* Home asks for less: its hero stays open on every row, and it carries only logo,
+   facts and overview. */
+[data-bp-root]:not([data-bp-tv]) [data-bp-home-hero] [data-bp-hero-box] {
+  --bp-hero-h: min(clamp(260px, 34vh, 380px), var(--bp-hero-room));
+}
+[data-bp-root]:not([data-bp-tv]) [data-bp-hero-logo] {
+  max-height: min(clamp(104px, 16.2vh, 188px), calc(var(--bp-hero-h) - 140px));
+}
+
 /* The line clamp sets display even on the logo's hidden fallback. */
 [data-bp-root] [data-bp-hero-title][hidden] {
   display: none !important;
@@ -251,8 +304,8 @@ html[data-theme-mode="light"] [data-bp-player-surface] {
    index-tv.html is left exactly as it was.
 
    The height guard alone excludes that television, and a short desktop window
-   with it. The few rules that keep :not([data-bp-tv]) change hero heights, which
-   the television sizes itself through --bp-hero-give. Every value here is the element's OWN authored clamp multiplied by
+   with it. Hero heights are not in here: the television sizes them through
+   --bp-hero-give, everything else through --bp-hero-room. Every value here is the element's OWN authored clamp multiplied by
    --bp-up, so the clamp-audit norms are untouched and there is exactly ONE dial:
    change --bp-up and the whole tall surface rescales. Card, grid, portrait and
    continue-watching widths are inline styles a stylesheet cannot reach; they read
@@ -279,23 +332,6 @@ html[data-theme-mode="light"] [data-bp-player-surface] {
     --bp-action-box: calc(44px * var(--bp-up));
   }
 
-  /* Hero. Movies, shows and the anime hero keep the base fill. The anime hero in
-     particular packs a logo, a facts line, two action buttons and the
-     availability line, which measured about 383px and overflows UPWARD past a
-     shorter box under justify-end, putting its logo behind the nav. Copy is
-     bottom anchored, so --bp-hero-give is a no-op off the television either way. */
-  [data-bp-root]:not([data-bp-tv]) [data-bp-hero-box] {
-    height: calc(clamp(300px, 42vh, 430px) - var(--bp-hero-give, 0px));
-  }
-
-  /* Home alone caps the hero short. Home is the one surface whose hero never
-     collapses off row 0, so its first rail otherwise parks its 2:3 posters under
-     --bp-hint-h with their titles cut. Its spotlight carries only logo, facts and
-     overview, which fits the shorter box with room to spare. Do NOT widen this to
-     the bare [data-bp-hero-box] rule above or the taller anime hero clips. */
-  [data-bp-root]:not([data-bp-tv]) [data-bp-home-hero] [data-bp-hero-box] {
-    height: calc(clamp(260px, 34vh, 380px) - var(--bp-hero-give, 0px));
-  }
   :root [data-bp-root] [data-bp-tab-icon] > * {
     height: calc(26px * var(--bp-up));
     width: calc(26px * var(--bp-up));
@@ -304,7 +340,7 @@ html[data-theme-mode="light"] [data-bp-player-surface] {
     font-size: calc(clamp(30px, 4.7vh, 44px) * var(--bp-up));
     max-width: calc(min(36vw, 410px) * var(--bp-up));
   }
-  :root [data-bp-root] [data-bp-hero-logo] {
+  :root [data-bp-root][data-bp-tv] [data-bp-hero-logo] {
     max-height: clamp(104px, 16.2vh, 188px);
     max-width: min(32vw, 380px);
   }

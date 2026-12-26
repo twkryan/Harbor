@@ -42,6 +42,7 @@ function harness() {
           });
       },
     },
+    "@/lib/i18n": { useT: () => (key) => key },
     "lucide-react": {},
     "@/assets/addon-logos/torbox.png": { default: "fixture" },
     "@/lib/i18n": { useT: () => (text) => text },

@@ -16,6 +16,7 @@ import { magnetFromHash } from "@/lib/debrid/types";
 import { saveSubtitleToDisk } from "@/lib/subtitles/save-to-disk";
 import type { TrackInfo } from "@/lib/player/bridge";
 import { openUrl } from "@/lib/window";
+import { PlayerMenuKeys } from "./menu-keys";
 import { useT } from "@/lib/i18n";
 import { copyText } from "./copy-link-button";
 import { Tooltip } from "./transport/tooltip";
@@ -166,8 +167,10 @@ export function MoreMenu({
         {open && (
           <div
             role="menu"
+            data-tv-focus-scope
             className="fixed end-4 top-[max(7rem,env(safe-area-inset-top))] w-64 max-w-[calc(100vw-32px)] max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-lg bg-elevated p-1.5 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.6)]"
           >
+            <PlayerMenuKeys onClose={() => setOpen(false)} />
             {rows.map((r) => (
               <MoreRow key={r.key} spec={r} />
             ))}

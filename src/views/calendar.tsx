@@ -7,6 +7,7 @@ import {
   Star,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { chosen } from "@/lib/chosen";
 import {
   applyCalendarFilter,
   groupByDate,
@@ -19,9 +20,11 @@ import { CalendarConfigRail } from "./calendar/config/config-rail";
 import { buildActiveCount } from "./calendar/config/rail-sources";
 import { useCalendarData } from "./calendar/use-calendar-data";
 import { useAuth } from "@/lib/auth";
+import { useProfiles } from "@/lib/profiles";
 import { library, type LibraryItem } from "@/lib/stremio";
 import { useSettings } from "@/lib/settings";
 import { useTrakt } from "@/lib/trakt/provider";
+import { useStateOf } from "@/lib/use-state-of";
 import { useSimkl } from "@/lib/simkl/provider";
 import { useScrollMemory, useView } from "@/lib/view";
 import { useSessionState } from "@/lib/session-state";
@@ -57,6 +60,7 @@ export function CalendarView({
   const language = useUiLanguage();
   const { settings, update } = useSettings();
   const { authKey } = useAuth();
+  const { activeId } = useProfiles();
   const [showAuth, setShowAuth] = useState(false);
   const { openSettings, openMeta } = useView();
   const today = useMemo(() => new Date(), []);
@@ -67,7 +71,6 @@ export function CalendarView({
   const [animeDub, setAnimeDub] = useSessionState("calendar.animeDub", false);
   const scrollRef = useRef<HTMLDivElement>(null);
   useScrollMemory("calendar", scrollRef, active);
-  const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([]);
   const [dayModal, setDayModal] = useState<string | null>(null);
   const [configOpen, setConfigOpen] = useState(() => {
     try {
@@ -115,6 +118,7 @@ export function CalendarView({
 
   const { items, loading, error, progress } = useCalendarData({
     source,
+    profileId: activeId,
     authKey,
     traktConnected,
     simklConnected,
@@ -124,11 +128,9 @@ export function CalendarView({
     animeDub,
   });
 
+  const [libraryItems, setLibraryItems] = useStateOf<LibraryItem[]>(authKey, []);
   useEffect(() => {
-    if (!authKey || source !== "all") {
-      setLibraryItems([]);
-      return;
-    }
+    if (!authKey || source !== "all") return;
     let cancelled = false;
     library(authKey)
       .then((rows) => {
@@ -285,9 +287,7 @@ export function CalendarView({
               aria-label={t("Previous month")}
             >
               {source === "games" ? (
-                <span className="dir-icon">
-                  <NavChevron dir="left" size={16} />
-                </span>
+                <NavChevron dir="left" size={16} />
               ) : (
                 <ChevronLeft size={16} strokeWidth={2.2} className="dir-icon" />
               )}
@@ -311,9 +311,7 @@ export function CalendarView({
               aria-label={t("Next month")}
             >
               {source === "games" ? (
-                <span className="dir-icon">
-                  <NavChevron dir="right" size={16} />
-                </span>
+                <NavChevron dir="right" size={16} />
               ) : (
                 <ChevronRight size={16} strokeWidth={2.2} className="dir-icon" />
               )}
@@ -431,6 +429,7 @@ export function CalendarView({
                           ? "bg-ink text-canvas"
                           : "border border-edge-soft text-ink-muted hover:border-edge hover:text-ink"
                       }`}
+                      {...chosen(active)}
                     >
                       {t(f.label)}
                       <span
@@ -480,6 +479,7 @@ export function CalendarView({
                           ? "bg-ink text-canvas"
                           : "border border-edge-soft text-ink-muted hover:border-edge hover:text-ink"
                       }`}
+                      {...chosen(active)}
                     >
                       {t(f.label)}
                       <span

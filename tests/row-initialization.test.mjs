@@ -102,6 +102,7 @@ test("row initialization consumes observer width and passes the known page scrol
     );
     assert.ok(roots.includes(scroller));
     assert.equal(exports.resolveRowScrollRoot(scroller, document.body), undefined);
+    assert.equal(document.querySelector(".harbor-row-track").style.gridAutoColumns, "144px");
     const container = subscriptions.find(({ el }) => el.classList.contains("group/row"));
     assert.ok(container);
     await React.act(async () => {
@@ -168,6 +169,11 @@ test("row initialization consumes observer width and passes the known page scrol
           React.createElement("span", null, "item"),
         ),
       ),
+    );
+    assert.equal(
+      document.querySelector(".harbor-row-track").style.gridAutoColumns,
+      "150.015625px",
+      "a new row is drawn like the last one from the start, not widened a moment later",
     );
     await React.act(async () => {
       subscriptions
@@ -238,6 +244,7 @@ test("row initialization consumes observer width and passes the known page scrol
       "@/lib/page-rows": { usePageRows: () => ({}), hasPageRowChanges: () => false },
       "@/lib/view": { ...mocks["@/lib/view"], useScrollMemory: skip },
       "@/lib/settings": { useSettings: () => ({ settings: { ...settings, tmdbKey: "fixture" } }) },
+      "@/lib/tmdb-page-settings": { useTmdbPageSettings: () => ({ tmdbKey: "fixture" }) },
       "@/lib/playback-history": { recentlyPlayed: () => [] },
       "./kids/kids-hero": { KidsHero: skip },
       "./kids/kids-doodles": { KidsDoodles: skip },

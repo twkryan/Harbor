@@ -39,10 +39,13 @@ export function BpAnimeHeroActions({
   const grown = phase === "hero";
 
   return (
+    // The distance stands here because the sheet of the TV view sets the margins of every row.
     <div
       data-bp-row
-      style={{ contentVisibility: "visible" }}
-      className="mt-[calc(14px+(var(--bp-up,1)-1)*24px)]"
+      style={{
+        contentVisibility: "visible",
+        marginTop: "calc(14px + (var(--bp-up, 1) - 1) * 24px)",
+      }}
     >
       <div
         data-bp-scroll-x

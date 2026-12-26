@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { chosen } from "@/lib/chosen";
 import { VirtualGrid } from "@/components/virtual-grid";
 import { useSettings } from "@/lib/settings";
 import { usesBuiltInStyles } from "@/lib/theme";
@@ -20,6 +21,7 @@ import {
 import { Play } from "@/components/icons/play-filled";
 import { Search } from "@/components/icons/search-icon";
 import { t, useT } from "@/lib/i18n";
+import { useListDismiss } from "@/lib/use-list-dismiss";
 import { Flag, flagSrc } from "@/components/flag";
 import { languageName, type MangaChapter } from "@/lib/manga/model";
 import {
@@ -146,14 +148,7 @@ function LangDropdown({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
+  useListDismiss(open, () => setOpen(false), rootRef);
 
   const active = langs.find((l) => l.code === selected);
 
@@ -379,6 +374,7 @@ function SourceRow({
       className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-[14px] transition-colors hover:bg-raised ${
         active ? "text-ink" : "text-ink-muted"
       }`}
+      {...chosen(active)}
     >
       {active ? <Check size={15} className="text-accent" /> : <span className="w-[15px]" />}
       <SourceIcon iconUrl={iconUrl} />
@@ -398,14 +394,7 @@ function SourceFilterDropdown({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
+  useListDismiss(open, () => setOpen(false), rootRef);
   const t = useT();
   const active = options.find((o) => o.id === selected);
   return (
@@ -889,6 +878,7 @@ export function ChapterList({
                 className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
                   view === v ? "bg-elevated text-ink" : "text-ink-subtle hover:text-ink"
                 }`}
+                {...chosen(view === v)}
               >
                 <Icon size={18} />
               </button>
@@ -903,6 +893,7 @@ export function ChapterList({
                 className={`h-9 rounded-lg px-4 text-[13px] font-medium transition-colors ${
                   sort === s ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
                 }`}
+                {...chosen(sort === s)}
               >
                 {s === "newest" ? t("Newest") : t("Oldest")}
               </button>
@@ -1008,6 +999,7 @@ export function ChapterList({
                   ? "bg-accent text-canvas"
                   : "bg-elevated/50 text-ink-muted hover:text-ink"
               }`}
+              {...chosen(scanFilter === o.name)}
             >
               {o.name}
               <span className="ms-1.5 text-[11px] font-normal tabular-nums text-ink-subtle">
@@ -1042,6 +1034,7 @@ export function ChapterList({
                   ? "bg-accent text-canvas"
                   : "bg-elevated/50 text-ink-muted hover:text-ink"
               }`}
+              {...chosen(range === r.b)}
             >
               {r.hi}-{r.lo}
             </button>
@@ -1056,6 +1049,7 @@ export function ChapterList({
       ) : virtualizeChapters && scrollRoot ? (
         <VirtualGrid
           key={view}
+          listName={`chapters:${view}:${mangaId ?? ""}`}
           items={renderSource}
           scrollRef={scrollRoot}
           className={

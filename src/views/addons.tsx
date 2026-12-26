@@ -1,5 +1,6 @@
 import { Check, ChevronRight, Library, Sparkles, Star, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { chosen } from "@/lib/chosen";
 import { HarborLoader } from "@/components/harbor-loader";
 import { useScrollMemory, useView } from "@/lib/view";
 import { useSessionState } from "@/lib/session-state";
@@ -134,9 +135,11 @@ export function AddonsView({ active = true }: { active?: boolean }) {
   const [reorderOpen, setReorderOpen] = useState(false);
 
   useEffect(() => {
+    let gone = false;
     let unlisten: (() => void) | null = null;
     void import("@/lib/deep-link").then(
       ({ onDeepLinkInstall, consumePendingDeepLink, clearPendingDeepLink }) => {
+        if (gone) return;
         const pending = consumePendingDeepLink();
         if (pending && !window.__harborInstallerOpen) {
           setInstallModal({ kind: "install", url: pending });
@@ -149,6 +152,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
       },
     );
     return () => {
+      gone = true;
       unlisten?.();
     };
   }, []);
@@ -216,11 +220,6 @@ export function AddonsView({ active = true }: { active?: boolean }) {
         manifest?.id ?? r.manifest?.id ?? r.curated?.id ?? "",
         r.transportUrl,
       );
-      window.dispatchEvent(
-        new CustomEvent("harbor:addons-changed", {
-          detail: { id: addon.manifest.id, installed: true },
-        }),
-      );
       refetch();
       showToast("ok", t("Installed"), {
         id: addon.manifest.id,
@@ -236,11 +235,6 @@ export function AddonsView({ active = true }: { active?: boolean }) {
   const onInstallUrl = async (rawUrl: string): Promise<string | null> => {
     try {
       const result = await installFromUrl(rawUrl);
-      window.dispatchEvent(
-        new CustomEvent("harbor:addons-changed", {
-          detail: { id: result.addon.manifest.id, installed: true },
-        }),
-      );
       refetch();
       showToast(
         "ok",
@@ -268,11 +262,6 @@ export function AddonsView({ active = true }: { active?: boolean }) {
     if (!id) return;
     try {
       await uninstallAddon(id, r.transportUrl);
-      window.dispatchEvent(
-        new CustomEvent("harbor:addons-changed", {
-          detail: { id, installed: false },
-        }),
-      );
       refetch();
       showToast("ok", t("Removed"), {
         id,
@@ -281,6 +270,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
       });
     } catch (e) {
       console.warn("[addons] uninstall failed", e);
+      refetch();
       showToast("error", t("Couldn't remove. Try again."));
     }
   };
@@ -323,6 +313,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                         ? "bg-ink text-canvas"
                         : "text-ink-muted hover:bg-elevated hover:text-ink"
                     }`}
+                    {...chosen(active)}
                   >
                     <Check size={15} strokeWidth={2.6} className={active ? "" : "text-accent"} />
                     <span>{t("Installed")}</span>
@@ -347,6 +338,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                       ? "bg-ink text-canvas"
                       : "text-ink-muted hover:bg-elevated hover:text-ink"
                   }`}
+                  {...chosen(active)}
                 >
                   {tabId === "discover" ? t("Discover") : t("Browse")}
                 </button>
@@ -424,6 +416,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                             ? "bg-ink text-canvas"
                             : "bg-elevated/40 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated/70 hover:text-ink"
                         }`}
+                        {...chosen(active)}
                       >
                         <span>{c.name}</span>
                       </button>
@@ -443,6 +436,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                           ? "bg-ink text-canvas"
                           : "bg-elevated/40 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated/70 hover:text-ink"
                       }`}
+                      {...chosen(active)}
                     >
                       <m.Icon size={13} strokeWidth={2.4} className={active ? "" : "text-accent"} />
                       {t(m.label)}
@@ -464,6 +458,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
           </div>
         ) : tab === "discover" ? (
           <DiscoverPane
+            active={active}
             installedIds={installedIds}
             onOpen={openAddonDetail}
             onCategorySelect={goToCategory}

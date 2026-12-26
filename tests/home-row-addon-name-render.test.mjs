@@ -41,6 +41,12 @@ function loadRows(scene) {
     "./row-controls": { RowControls: empty },
     "@/lib/watched-title": { collapseWatchedKeys: (keys) => keys },
     "@/lib/settings": { useSettings: () => ({ settings: { hideUnreleased: false } }) },
+    // Harbor's row shapes off: these rows render as in every other theme.
+    "@/themes/harbor/home-rows": {
+      useHarborHomeRow: () => ({ spotlight: false, numberCard: false }),
+      withHomeSpotlight: (_on, metas, card) => metas.map(card),
+    },
+    "@/themes/harbor/harbor-rank-card": {},
   };
   const code = ts.transpileModule(
     readFileSync(new URL("../src/views/home/customizable-rows.tsx", import.meta.url), "utf8"),
@@ -137,6 +143,7 @@ function loadBar() {
     "lucide-react": { ListPlus: empty, RotateCcw: empty, Plus: empty, SlidersHorizontal: empty },
     "@/components/icons/pencil-outline": { PencilOutlineIcon: empty },
     "@/lib/i18n": { useT: () => (key) => key },
+    "@/lib/section-back": { useSectionBack: empty },
   };
   const code = ts.transpileModule(
     readFileSync(new URL("../src/views/home/customize-bar.tsx", import.meta.url), "utf8"),

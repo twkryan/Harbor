@@ -1,38 +1,31 @@
 import { ArrowRight, X } from "lucide-react";
-import { useLayoutEffect } from "react";
 import tmdbLogo from "@/assets/addon-logos/tmdb.png";
 import { useT } from "@/lib/i18n";
 import { useOnboarding } from "@/lib/onboarding";
 import { useSettings } from "@/lib/settings";
+import { useTmdbKeyRefused } from "@/lib/tmdb-page-settings";
 import { useView } from "@/lib/view";
 
-const KEY = "tmdb-nudge";
+const MISSING = "tmdb-nudge";
+const REFUSED = "tmdb-key-refused";
 
-// Several pages stay mounted at once, so the flag goes only when the last bar does.
-let shown = 0;
-function flagShown(delta: 1 | -1): void {
-  shown += delta;
-  document.documentElement.toggleAttribute("data-tmdb-nudge-shown", shown > 0);
+export function useTmdbNudgeShown(suppress = false, required = false): boolean {
+  const { settings } = useSettings();
+  const refused = useTmdbKeyRefused();
+  const { onboarded, isDismissed } = useOnboarding();
+  // Setup asks for the key itself.
+  if (suppress || !onboarded || (settings.tmdbKey && !refused)) return false;
+  return required || !isDismissed(refused ? REFUSED : MISSING);
 }
 
-export function TmdbNudge({
-  suppress,
-  required = false,
-}: { suppress?: boolean; required?: boolean } = {}) {
-  const { settings } = useSettings();
-  const { isDismissed, dismiss } = useOnboarding();
+export function TmdbNudge({ required = false }: { required?: boolean } = {}) {
+  const shown = useTmdbNudgeShown(false, required);
+  const refused = useTmdbKeyRefused();
+  const { dismiss } = useOnboarding();
   const { openSettings } = useView();
   const t = useT();
 
-  const visible = !settings.tmdbKey && (required || !isDismissed(KEY)) && !suppress;
-
-  useLayoutEffect(() => {
-    if (!visible) return;
-    flagShown(1);
-    return () => flagShown(-1);
-  }, [visible]);
-
-  if (!visible) return null;
+  if (!shown) return null;
 
   return (
     <div
@@ -47,7 +40,7 @@ export function TmdbNudge({
       />
       <div className="min-w-0 flex-1">
         <p className="text-[13.5px] font-medium text-ink">
-          {t("Add a TMDB key for the full Harbor")}
+          {t(refused ? "TMDB did not accept that key." : "Add a TMDB key for the full Harbor")}
         </p>
         <p className="text-[12.5px] text-ink-subtle">
           {t("Free key unlocks Trending, In Theaters, and per-service catalogs. 60 seconds.")}
@@ -64,7 +57,7 @@ export function TmdbNudge({
       {!required && (
         <button
           data-tmdb-dismiss
-          onClick={() => dismiss(KEY)}
+          onClick={() => dismiss(refused ? REFUSED : MISSING)}
           aria-label={t("Dismiss")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-raised hover:text-ink"
         >

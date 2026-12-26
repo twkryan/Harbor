@@ -65,7 +65,7 @@ export function CatalogShelf({ catalog }: { catalog: BrowseCatalog }) {
     setFailed(false);
     const next = shelf.page + 1;
     shelf.loading = true;
-    void shelf
+    return shelf
       .fetchPage(next, shelf.offset || undefined)
       .then((list) => {
         if (pagination.current !== shelf) return;

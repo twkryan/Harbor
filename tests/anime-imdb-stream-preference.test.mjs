@@ -16,6 +16,7 @@ import {
   splitAnimeStreamCoordinates,
 } from "../src/lib/streams/anime-identity-core.ts";
 import { lruSet } from "../src/lib/cache.ts";
+import { recentFailures } from "../src/lib/recent-failures.ts";
 
 function load(path, mocks) {
   const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -312,6 +313,7 @@ test("forced native addon IDs and pinned plugins retain their lookup contract", 
 
 test("plugins receive the preferred provider coordinates instead of cour display coordinates", async () => {
   const { buildPluginRequest } = load("../src/lib/streams/plugins/request.ts", {
+    "@/lib/recent-failures": { recentFailures },
     "@/lib/cinemeta": { meta: async () => null },
     "@/lib/providers/tmdb/tmdb-imdb-resolve": { tmdbIdFromImdb: async () => null },
     "./extension/detail": { parseCapstanId: () => null },
@@ -334,8 +336,14 @@ test("cache keys change with the anime preference and resolved mapping, with no 
   const api = load("../src/lib/picker-cache.ts", {
     "./cache": { lruSet },
     "./maintenance": { registerEvictable() {} },
+    "./who-is-there": { onAnotherPerson() {} },
   });
-  const config = { addonTransportUrls: [], debridSlugs: [], scraperKeys: [], filterMode: "strict" };
+  const config = {
+    addonTransportUrls: [],
+    debridAccounts: [],
+    scraperKeys: [],
+    filterMode: "strict",
+  };
   const off = api.buildPickerConfigHash({ ...config, animePreferImdbStreams: false });
   const waiting = api.buildPickerConfigHash({ ...config, animePreferImdbStreams: true });
   const on = api.buildPickerConfigHash({

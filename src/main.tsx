@@ -11,10 +11,9 @@ import { handOffSplash } from "@/lib/boot-splash/handoff";
 import { rememberHomeColors } from "@/lib/boot-splash/hints";
 import { leaveWebOsSplash } from "@/lib/boot-splash/tv-dock";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
-import { hideFailedImages } from "@/lib/failed-images";
 import { getUiLanguage } from "@/lib/i18n/store";
 import { ensureUiLocale } from "@/lib/i18n/load-locale";
-import { applyOsDataset, isWebOsTv } from "@/lib/platform";
+import { applyOsDataset, isWebTvBuild } from "@/lib/platform";
 import {
   keepWebOsScriptActive,
   needsWebOsScriptKeepAlive,
@@ -43,6 +42,8 @@ import "@/styles/tv.css";
 import "@/styles/older-engines.css";
 import "@/lib/scene/scene.css";
 import "flag-icons/css/flag-icons.min.css";
+import { markBrokenPictures } from "@/lib/broken-pictures";
+import { endFilmOfPageBefore, LAST_FILM_MS } from "@/lib/player/page-before";
 import { startTaskbarProgress } from "@/lib/download/taskbar-progress";
 import { completeBetaReturnPreferences } from "@/lib/updater/beta-return";
 import { durableQuotaRescue, proactiveStorageCleanup } from "@/lib/storage-recovery";
@@ -270,7 +271,7 @@ function MainRoot() {
     const wait = Math.max(0, MIN_BOOT_MS - (performance.now() - mountedAt.current));
     let stopWaiting: (() => void) | undefined;
     const timer = window.setTimeout(() => {
-      if (isWebOsTv()) {
+      if (isWebTvBuild()) {
         revealRoot();
         stopWaiting = waitForWebOsHome(() => leaveWebOsSplash(dismissBootSplash));
         return;
@@ -324,6 +325,7 @@ async function mount() {
   // Before the isAuxWindow branch: every window that shares this localStorage may write durable
   // keys, and each entry registers its own rescue instead of relying on an import side effect.
   setDurableQuotaRescue(durableQuotaRescue);
+  markBrokenPictures(document);
   if (!isAuxWindow) {
     observeStartupPerformance();
     armStalledStartupTrace();
@@ -363,6 +365,11 @@ async function mount() {
   const durablePromise =
     !isAuxWindow && !isRemote
       ? withBootWatchdog("user-data", loadDurableStore(), 3_000)
+      : undefined;
+  // Before the app is there: it may start a film at once, which must not be the one that ends.
+  const lastFilmPromise =
+    !isAuxWindow && !isRemote
+      ? withBootWatchdog("last-film", endFilmOfPageBefore(), LAST_FILM_MS)
       : undefined;
   const awardsPromise = withBootWatchdog(
     "awards",
@@ -420,6 +427,7 @@ async function mount() {
     awardsPromise,
     fsScopePromise,
     durablePromise,
+    lastFilmPromise,
   ]);
   if (themes.timedOut || themes.failed) markBootFallback("themes");
   if (locale.timedOut || locale.failed) markBootFallback("locale");
@@ -441,7 +449,6 @@ async function mount() {
   if (!isModal && !isCaptions && !isDjDeck) void initSubtitleCache();
   if (!isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck) startTaskbarProgress();
   startupMarkOnce("boot.services-started");
-  hideFailedImages();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       {isAuxWindow && <CompanionCursor />}

@@ -158,7 +158,7 @@ function harness() {
       stremioSourceProfileId: (active: any) => active?.id ?? null,
     },
     "@/lib/auth": { readActiveStremioAuthKey: () => null },
-    "@/lib/active-profile-id": { getNuvioActiveSlot: () => 1 },
+    "@/lib/active-profile-id": { getNuvioActiveSlot: () => 1, nuvioAccountId: () => null },
     "@/lib/simkl/session": { getSession: () => session, subscribeSession: () => () => {} },
     "@/lib/simkl/list-status": {
       loadSimklProgress: async () => {
@@ -180,6 +180,7 @@ function harness() {
     "@/lib/cw-profile": { privateCwProfileId: () => (settings.cwPerProfile ? profile.id : null) },
     "@/lib/providers/anime-mapping": { relatedLibraryIds: async () => [] },
     "@/lib/anime-detect": { isDetectedAnime: () => false },
+    "@/lib/stremio-unsent-marks": {},
     "@/lib/safe-fetch": {
       safeFetch: () => {
         throw new Error("unexpected live request");

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { playsInHarbor } from "@/lib/player/docked-navigation";
 import { useSettings } from "@/lib/settings";
 import { getThemeById } from "@/lib/theme";
 import { themeCodeForPhone } from "@/lib/theme-phone";
@@ -122,7 +123,7 @@ export function CustomCodeMount({ phone = false }: { phone?: boolean }) {
   return (
     <div
       id={OVERLAY_ID}
-      className={`pointer-events-none fixed inset-0 z-[100] ${player ? "hidden" : ""}`}
+      className={`pointer-events-none fixed inset-0 z-[100] ${playsInHarbor(player) ? "hidden" : ""}`}
       dangerouslySetInnerHTML={overlayHtml}
     />
   );

@@ -122,6 +122,8 @@ export type Author = {
   stremioLinked?: boolean;
   discordLinkMethod?: string | null;
   discordUsername?: string | null;
+  /** The Discord account that shows this Harbor account's "Watching" card. */
+  discordPresence?: { name: string } | null;
   badges?: AuthorBadge[];
 };
 
@@ -149,6 +151,8 @@ function toAuthor(u: RawUser): Author {
     stremioLinked: u.stremioLinked === true,
     discordLinkMethod: typeof u.discordLinkMethod === "string" ? u.discordLinkMethod : null,
     discordUsername: typeof u.discordUsername === "string" ? u.discordUsername : null,
+    discordPresence:
+      typeof u.discordPresence?.name === "string" ? { name: u.discordPresence.name } : null,
     badges: Array.isArray(u.badges) ? u.badges : [],
   };
 }
@@ -263,15 +267,36 @@ if (typeof window !== "undefined") {
     reloadSession(true);
   });
   window.addEventListener("harbor:nuvio-profile-changed", () => reloadSession(true));
-  window.addEventListener("harbor:nuvio-state-changed", () => reloadSession(true));
 }
 
 export function currentAuthor(): Author | null {
   return session ? session.user : null;
 }
 
+/** The id of the Harbor account of somebody on this PC, who need not be there. */
+export function harborAccountOf(profileId: string): string | null {
+  return parseSession(localStorage.getItem(SESSION_PREFIX + profileId))?.user.id ?? null;
+}
+
 export function authToken(): string | null {
   return session ? session.token : null;
+}
+
+/** For the names of what is kept here for a Harbor account: the open profile and its account. */
+export function accountScope(): string | null {
+  return session ? `${loadedProfile || "default"}.${session.user.id}` : null;
+}
+
+/** How many different Harbor accounts the profiles of this PC are signed in with. */
+export function accountsHere(): number {
+  const ids = new Set<string>();
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key !== LEGACY_SESSION_KEY && !key?.startsWith(SESSION_PREFIX)) continue;
+    const id = parseSession(localStorage.getItem(key))?.user.id;
+    if (id) ids.add(id);
+  }
+  return ids.size;
 }
 
 export function refreshTokenValue(): string | null {

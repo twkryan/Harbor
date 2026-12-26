@@ -89,7 +89,7 @@ function harness(bigPicture: boolean, sources: any, privateProfile = false) {
       library: async () => [],
       isAnimeCwItem: () => true,
     },
-    "@/lib/addons-anime-filter": { loadAnimeAddonRows: () => noop },
+    "@/views/anime/use-anime-addon-rows": { useAnimeAddonRows: () => [] },
     "@/lib/anime-cw-absorb": { absorbCloudAnimeCw: noop },
     "@/lib/anime-detect": { detectAnimeForCw: noop, useDetectedAnimeVersion: () => 0 },
     "@/lib/cw-dismiss": {
@@ -125,6 +125,8 @@ function harness(bigPicture: boolean, sources: any, privateProfile = false) {
       manualWatchedVersion: () => 0,
     },
     "@/lib/active-profile-id": { isNuvioProviderActive: () => false },
+    "@/lib/use-state-of": { useStateOf: (_whose: any, initial: any) => [initial, noop] },
+    "@/lib/use-anime-library": { useAnimeLibrary: () => [] },
   };
   const h = hookHarness(
     bigPicture ? "src/views/big-picture/use-bp-anime-cw.ts" : "src/lib/continue-watching.ts",

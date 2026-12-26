@@ -24,7 +24,7 @@ import type { HomeRow } from "@/views/home/home-types";
 import { SFX } from "@/lib/sfx";
 import { useView, type PlayEpisode } from "@/lib/view";
 import { useActiveKid } from "@/lib/profiles";
-import { isTvDevice, isWebOsTv, isTvBuild } from "@/lib/platform";
+import { isTvDevice, isWebTvBuild, isTvBuild } from "@/lib/platform";
 import {
   exitBigPicture,
   getBigPictureState,
@@ -153,6 +153,7 @@ type BpSourcesTarget = {
   queueItemId?: string;
   continuation?: PlaybackContinuation;
   intent?: "play" | "download";
+  startPositionMs?: number;
   revision: number | string;
 };
 
@@ -226,17 +227,16 @@ const AnimeRoute = memo(function AnimeRoute({
 function BigPictureBody({ state }: { state: ReturnType<typeof useBigPicture> }) {
   const t = useT();
   const { active, stack } = state;
-  const { picker, player, exitPlayback } = useView();
-  // The standalone shell has no Standard interface to draw the source list the
-  // player goes back to when a source is cancelled or fails, so it shows its own.
-  const ownPicker = bpTvShell() ? picker : null;
+  const { picker, player, exitPlayback, stackKinds } = useView();
+  const playbackOpen = playbackCoversBigPicture({ player: !!player, picker, stackKinds });
+  const ownPicker = playbackOpen ? null : picker;
   const route = stack[stack.length - 1] ?? { kind: "home" as const };
   const rootRef = useRef<HTMLDivElement | null>(null);
   const kid = useActiveKid();
   const chrome = bigPictureChromeState({
     active,
     kidProfileActive: kid !== null,
-    playbackOpen: playbackCoversBigPicture({ player: !!player, picker: !!picker }),
+    playbackOpen,
   });
   const playing = chrome.hidden;
   const [quickOpen, setQuickOpen] = useState(false);
@@ -258,6 +258,7 @@ function BigPictureBody({ state }: { state: ReturnType<typeof useBigPicture> }) 
             queueItemId: ownPicker.queueItemId,
             continuation: ownPicker.continuation,
             intent: ownPicker.intent,
+            startPositionMs: ownPicker.startPositionMs,
             revision: `picker-${ownPicker.pickerRevision}`,
           }
         : opened,
@@ -317,7 +318,7 @@ function BigPictureBody({ state }: { state: ReturnType<typeof useBigPicture> }) 
     return out;
   }, [rows]);
   // webOS plays the poster wall during bundle loading.
-  const intro = useBpIntro(active && !isWebOsTv(), !loading && rows.length > 0);
+  const intro = useBpIntro(active && !isWebTvBuild(), !loading && rows.length > 0);
   const introUp = intro !== "done";
   useEffect(() => {
     bpIntroPoolSave(introPool.map((m) => m.poster).filter((p): p is string => !!p));
@@ -629,6 +630,7 @@ function BigPictureBody({ state }: { state: ReturnType<typeof useBigPicture> }) 
                     {route.kind === "detail" && (
                       <BpDetail
                         metaId={route.metaId}
+                        pageActive={!playing}
                         onSelect={openDetail}
                         onSources={openSources}
                       />
@@ -696,6 +698,7 @@ function BigPictureBody({ state }: { state: ReturnType<typeof useBigPicture> }) 
                 queueItemId={sources.queueItemId}
                 continuation={sources.continuation}
                 intent={sources.intent}
+                startPositionMs={sources.startPositionMs}
                 onClose={closeSources}
               />
             </Suspense>

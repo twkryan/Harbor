@@ -167,7 +167,6 @@ const settings: Record<string, string> = {
   "Add to Home Screen": "Ana ekrana ekle",
   "Add to list": "Listeye ekle",
   "Add to my list": "Listeme ekle",
-  "Add to queue": "Kuyruğa ekle",
   "Add up to {max} profiles. Enter your handle only, not the full link.":
     "En fazla {max} profil ekleyin. Tam bağlantıyı değil, yalnızca kullanıcı adınızı girin.",
   "Add your Groq API key in Settings, AI search to use this model.":
@@ -252,7 +251,6 @@ const settings: Record<string, string> = {
     "Yüklediğiniz tüm Stremio altyazı eklentilerinde de burada arama yapılır.",
   "Any badges.json link works: a raw gist, Pastebin, or repo file. Broken JSON gets auto-repaired.":
     "Herhangi bir badges.json bağlantısı kullanılabilir: ham gist, Pastebin veya depo dosyası. Bozuk JSON otomatik olarak onarılır.",
-  "Any country": "Herhangi bir ülke",
   "Any genre": "Herhangi bir tür",
   "Any model id from console.groq.com/docs/models works here.":
     "console.groq.com/docs/models adresindeki tüm model kimlikleri burada kullanılabilir.",
@@ -461,7 +459,6 @@ const settings: Record<string, string> = {
   "Checking sources and audio": "Kaynaklar ve ses kontrol ediliyor",
   "Checking with TMDB…": "TMDB ile kontrol ediliyor…",
   "Checking {n} items…": "{n} öğe kontrol ediliyor…",
-  "Checking…": "Kontrol ediliyor…",
   "Childhood cancer research and treatment. Families are never billed for care, travel, housing, or food.":
     "Çocukluk çağı kanserleri için araştırma ve tedavi. Ailelerden bakım, ulaşım, konaklama veya yemek için hiçbir zaman ücret alınmaz.",
   "Choose 1 of 3": "3 seçenekten 1'ini seçin",
@@ -830,8 +827,8 @@ const settings: Record<string, string> = {
     "İçeriğin ne kadarını izlediğinizi gösteren canlı ilerleme çubuğunu görüntüleyin.",
   "Display the local time when the current video is expected to end.":
     "Geçerli videonun tahmini bitiş saatini yerel saatle göster.",
-  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Requires the Discord desktop app to be running.":
-    "İzlediğiniz içeriği afişi ve canlı ilerleme çubuğuyla Discord profilinizde gösterin. Discord masaüstü uygulamasının çalışıyor olması gerekir.",
+  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Needs the Discord app open on this computer, or a linked Discord account.":
+    "İzlediğiniz içeriği afişi ve canlı ilerleme çubuğuyla Discord profilinizde gösterin. Bu bilgisayarda Discord uygulamasının açık olması veya bağlı bir Discord hesabı gerekir.",
   "Distance from bottom": "Alttan uzaklık",
   Documentation: "Belgeler",
   "Documentation: run your own relay": "Belgeler: Kendi aktarıcınızı çalıştırın",
@@ -986,7 +983,6 @@ const settings: Record<string, string> = {
   "Extra large": "Çok büyük",
   Failed: "Başarısız",
   "Failed to fetch JSON": "JSON alınamadı",
-  "Failed: {error}": "Başarısız: {error}",
   "Familiar Stremio button order.": "Tanıdık Stremio düğme sırası.",
   "Fan-made avatars for personal use. Harbor claims no rights to these characters; they belong to their creators and studios, shown here under fair use. Every one is optimized down to a tiny WebP.":
     "Kişisel kullanım için hayran yapımı avatarlar. Harbor bu karakterler üzerinde herhangi bir hak iddia etmez; karakterler yaratıcılarına ve stüdyolarına aittir ve burada adil kullanım kapsamında gösterilir. Her biri çok küçük bir WebP dosyası olacak şekilde optimize edilmiştir.",
@@ -1448,7 +1444,6 @@ const settings: Record<string, string> = {
   "In a watch party": "Birlikte İzle'de",
   "In a watch party of {count}": "{count} kişilik Birlikte İzle oturumunda",
   "In scene": "Sahnede",
-  "In your queue": "Kuyruğunuzda",
   "Includes Comet, MediaFusion, AIOStreams, StremThru, Jackettio and more, plus TorBox and Usenet accounts. No Docker, no server, no config.":
     "Comet, MediaFusion, AIOStreams, StremThru, Jackettio ve daha fazlasının yanı sıra TorBox ve Usenet hesapları da dahildir. Docker yok, sunucu yok, yapılandırma yok.",
   "Injected into a fixed-position layer above the app (pointer-events disabled by default). Wrap in a div with pointer-events:auto to make it interactive.":

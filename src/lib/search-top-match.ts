@@ -3,21 +3,29 @@ import type { Meta } from "./cinemeta";
 import type { AnimeHit, SearchPerson, SearchResults } from "./search";
 import { addonConfigurationKey } from "./addon-configuration-key";
 import { metadataAddonKey, orderedMetadataAddons } from "./metadata-addons";
+import { foldArabic, hasArabic, stripDiacritics } from "./music/search-normalize";
 import { normalizeSearchQuery } from "./search-query";
 
 // Compare titles without punctuation: "Bleach: Thousand-Year Blood War" and
-// "Bleach Thousand Year Blood War" are the same result.
-function titleKey(value: string): string {
+// "Bleach Thousand Year Blood War" are the same result. Accents and Arabic vowel marks are often
+// left out when typing. Other marks stay, since in Hindi, Thai or Japanese they make another letter.
+export function titleKey(value: string): string {
+  // Most titles are plain, and a TV compares all of them again with every answer.
   if (/^[ -~]*$/.test(value))
-    return value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
-  return value
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    return (
+      value
+        .toLowerCase()
+        .replace(/['`]/g, "")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim() || value.trim()
+    );
+  const plain = value.normalize("NFKC").toLowerCase();
+  const letters = stripDiacritics(hasArabic(plain) ? foldArabic(plain) : plain)
+    .replace(/['’‘`]/g, "")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
+  return letters || value.trim();
 }
 
 export function sameSearchTitle(name: string | null | undefined, query: string): boolean {
@@ -45,29 +53,13 @@ function animeYear(hit: AnimeHit): number {
   return Number.isFinite(year) && year > 0 ? year : Number.POSITIVE_INFINITY;
 }
 
-export function animeTopMatch(anime: AnimeHit[], query: string): SearchResults["topMatch"] {
-  if (!anime.length) return null;
-  const wanted = titleKey(query);
-  if (!wanted) return null;
-  const phrase = wanted.includes(" ");
-  let hit: AnimeHit | undefined;
-  let contains: AnimeHit | null | undefined;
-  for (const candidate of anime) {
-    const name = titleKey(candidate.name);
-    if (name === wanted) {
-      hit = candidate;
-      break;
-    }
-    // Prefer the oldest entry for a franchise prefix. Only a unique
-    // multi-word substring can win when there is no prefix.
-    if (wanted.length >= 4 && name.startsWith(wanted)) {
-      if (!hit || animeYear(candidate) < animeYear(hit)) hit = candidate;
-    } else if (!hit && phrase && name.includes(wanted)) {
-      contains = contains === undefined ? candidate : null;
-    }
-  }
-  hit ??= contains ?? undefined;
-  if (!hit) return null;
+/** AniList says "MUSIC", Jikan "Music" and Kitsu "music". */
+export function isMusicVideo(hit: AnimeHit): boolean {
+  return hit.format?.toLowerCase() === "music";
+}
+
+/** The title an anime result opens, or null where nothing names one. */
+export function animeHitMeta(hit: AnimeHit): Meta | null {
   const id = hit.kitsuId
     ? `kitsu:${hit.kitsuId}`
     : hit.malId
@@ -76,7 +68,7 @@ export function animeTopMatch(anime: AnimeHit[], query: string): SearchResults["
         ? `anilist:${hit.anilistId}`
         : null;
   if (!id) return null;
-  const meta = {
+  return {
     id,
     type: "anime",
     name: hit.name,
@@ -88,6 +80,51 @@ export function animeTopMatch(anime: AnimeHit[], query: string): SearchResults["
     malId: hit.malId || undefined,
     animeFormat: hit.format ?? undefined,
   } as Meta;
+}
+
+/** `films` are the names in each list of films or series that was found, the best hit first. */
+export function animeTopMatch(
+  anime: AnimeHit[],
+  query: string,
+  films: (string | undefined)[][] = [],
+): SearchResults["topMatch"] {
+  if (!anime.length) return null;
+  const wanted = titleKey(query);
+  if (!wanted) return null;
+  const filmKeys = films.map((list) => list.map((name) => titleKey(name ?? "")));
+  const sameFilm = filmKeys.some((list) => list.includes(wanted));
+  const phrase = wanted.includes(" ");
+  const animeKeys: string[] = [];
+  let exact: AnimeHit | undefined;
+  let earliest: AnimeHit | undefined;
+  let contains: AnimeHit | null | undefined;
+  for (const candidate of anime) {
+    const name = titleKey(candidate.name);
+    if (name === wanted && !(sameFilm && isMusicVideo(candidate))) {
+      exact = candidate;
+      break;
+    }
+    const begins = name.startsWith(wanted);
+    if (begins) animeKeys.push(name);
+    // A franchise prefix like "rascal does not dream of" matches several entries;
+    // use the oldest, which is the franchise's base series, not the newest cour.
+    // Only a unique multi-word substring can win when there is no prefix.
+    if (begins && wanted.length >= 4) {
+      if (!earliest || animeYear(candidate) < animeYear(earliest)) earliest = candidate;
+    } else if (phrase && name.includes(wanted)) {
+      contains = contains === undefined ? candidate : null;
+    }
+  }
+  // The best hit tells whose word it is: Spider-Man for "spider", but for "demon slayer" the anime
+  // itself or a film named after it, whatever else follows further down.
+  const filmLeads = filmKeys.some((list) => {
+    const best = list.find((name) => name.startsWith(wanted));
+    return !!best && !animeKeys.some((own) => `${best} `.startsWith(`${own} `));
+  });
+  if (!exact && (sameFilm || filmLeads)) return null;
+  const hit = exact ?? earliest ?? contains ?? undefined;
+  const meta = hit && animeHitMeta(hit);
+  if (!meta) return null;
   return {
     kind: "series",
     meta,
@@ -95,6 +132,28 @@ export function animeTopMatch(anime: AnimeHit[], query: string): SearchResults["
     backdrop: hit.background ?? hit.poster ?? undefined,
     overview: hit.overview,
     voteAverage: hit.score > 0 ? hit.score : undefined,
+  };
+}
+
+/** The title of exactly the typed name, the better placed one, and a film before a series. */
+export function exactTopMatch(
+  movies: Meta[],
+  series: Meta[],
+  query: string,
+): SearchResults["topMatch"] {
+  const placeIn = (list: Meta[]) => {
+    const at = list.findIndex((m) => sameSearchTitle(m.name, query));
+    return at < 0 ? Infinity : at;
+  };
+  const isMovie = placeIn(movies) <= placeIn(series);
+  const meta = isMovie ? movies[placeIn(movies)] : series[placeIn(series)];
+  if (!meta) return null;
+  return {
+    kind: isMovie ? "movie" : "series",
+    meta,
+    popularity: 0,
+    backdrop: meta.background,
+    overview: meta.description,
   };
 }
 
@@ -111,6 +170,8 @@ export function animeDuplicateFinder(
 ): (meta: Meta) => boolean {
   const years = new Map<string, (number | null)[]>();
   for (const hit of anime) {
+    // One can be of the same year as the film that it was made for.
+    if (isMusicVideo(hit)) continue;
     const key = titleKey(hit.name);
     if (key) years.set(key, [...(years.get(key) ?? []), yearOf(hit.year)]);
   }

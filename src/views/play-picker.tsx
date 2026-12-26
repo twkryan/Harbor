@@ -29,7 +29,7 @@ import { HostSourceBanner } from "@/components/host-source-banner";
 import { HoverTooltip } from "@/components/hover-tooltip";
 import { StreamModeToggle } from "@/components/stream-mode-toggle";
 import { filterStreamsByMode } from "@/lib/streams/mode";
-import { consumeRecentStubEvent } from "@/lib/dead-streams";
+import { consumeRecentStubEvent, isStreamDead } from "@/lib/dead-streams";
 import { peekCachedLogo, resolveLogo } from "@/lib/logo";
 import {
   readPlayback,
@@ -105,6 +105,8 @@ import { useAnimeAltTitles } from "./play-picker/use-anime-alt-titles";
 import { useImdbId } from "./play-picker/use-imdb-id";
 import { usePipelineResult } from "./play-picker/use-pipeline-result";
 import { animeAbsoluteFromStreamIds } from "@/lib/streams/anime-identity";
+import { oncePerPress, usePickerKeys } from "./play-picker/picker-keys";
+import { useSilentAddons } from "./play-picker/use-silent-addons";
 import { useStreamIds } from "./play-picker/use-stream-ids";
 import { findLocalEpisodeVersions, findLocalMovieVersions } from "@/lib/local-library/versions";
 import { localPlayerSrc } from "@/lib/local-library/player-src";
@@ -116,9 +118,11 @@ import { LocalStreamList } from "./play-picker/local-stream-card";
 import { SubtitleSelectStep } from "./play-picker/subtitle-select-step";
 import { prefetchResumeStart } from "@/lib/player/resume-start";
 import { isLivePlaybackSrc } from "@/lib/player/live-src";
+import { useWholeWindow } from "@/lib/player/use-whole-window";
 
 const TIER_ORDER: Tier[] = ["4K_DV", "4K_HDR", "4K", "1080p_HDR", "1080p", "720p", "SD", "ROUGH"];
 
+const NO_STREAMS: ScoredStream[] = [];
 const RESOLVE_TIMEOUT_MS = 150_000;
 
 const TORRENTS_BANNER_DISMISS_KEY = "harbor.stream-picker.torrents-disabled.dismissed.v1";
@@ -150,6 +154,7 @@ export function PlayPicker({
   resume,
   remote,
   continuation,
+  startPositionMs,
   playerActive,
 }: {
   meta: Meta;
@@ -162,12 +167,13 @@ export function PlayPicker({
   resume?: boolean;
   remote?: import("@/lib/view").RemotePick;
   continuation?: import("@/lib/playback-history").PlaybackContinuation;
+  startPositionMs?: number;
   playerActive?: boolean;
 }) {
   const t = useT();
   const isDownload = intent === "download";
   const isSeasonDownload = isDownload && (seasonEpisodes?.length ?? 0) > 0;
-  const { openPlayer, openSettings, exitPickerToDetail } = useView();
+  const { goBack, openPlayer, openSettings, exitPickerToDetail } = useView();
   const backToDetail = () => {
     if (playerActive) void exitWindowFullscreen();
     exitPickerToDetail(meta);
@@ -608,6 +614,7 @@ export function PlayPicker({
     expectedTitles: animeTitles,
     isAnime: isAnimeRequest,
     filterDisabled,
+    lastResort: !!autoPlay && pipelineDone && (attempt ?? 0) === 0,
   });
 
   const autoFiredRef = useRef(false);
@@ -773,9 +780,12 @@ export function PlayPicker({
   const openPlayerGated = useCallback(
     (s: PlayerSrc) => {
       s = startAsRequested(s, remote);
-      const source = queueItemId
-        ? { ...s, meta: metaForDisplay, episode, queueItemId }
-        : { ...s, queueItemId: undefined };
+      const source = {
+        ...s,
+        ...(queueItemId && { meta: metaForDisplay, episode }),
+        queueItemId: queueItemId || undefined,
+        startPositionMs: startPositionMs ?? s.startPositionMs,
+      };
       const applicable =
         settings.subtitlePreselect &&
         !isDownload &&
@@ -800,6 +810,7 @@ export function PlayPicker({
       queueItemId,
       metaForDisplay,
       episode,
+      startPositionMs,
     ],
   );
 
@@ -890,9 +901,14 @@ export function PlayPicker({
   const rememberedInstant =
     !!previousMatch && (isCached(previousMatch) || !!previousMatch.url || p2pAutoConsent);
   const rememberedFiredRef = useRef(false);
+  const rememberedDead = useMemo(
+    () => !!previousMatch && isStreamDead(previousMatch),
+    [previousMatch],
+  );
   const rememberedHandledFirst =
     autoActive &&
     !!previousMatch &&
+    !rememberedDead &&
     !!resume &&
     !wasInvitedTo(inviteKey) &&
     !inSession &&
@@ -1022,6 +1038,7 @@ export function PlayPicker({
     return () => window.clearTimeout(t);
   }, [streamIds]);
   const addonsSettled = pipelineDone || maxWaitElapsed;
+  const silentAddons = useSilentAddons(addons, addonQuorum, pipelineStartedAt, pipelineDone);
 
   const noStreamIds = addonsSettled && (!streamIds || streamIds.length === 0);
   const noDebrids = addonsSettled && !!streamIds && streamIds.length > 0 && debrids.length === 0;
@@ -1130,7 +1147,17 @@ export function PlayPicker({
   }, [attempt, episode, meta.id]);
   useScrollMemory(pickerScrollKey, mainRef, !showTransition);
 
+  const condensed = settings.pickerLayout === "condensed" && !isDownload;
+  usePickerKeys(
+    (allCount > 0 || pipelineDone) &&
+      !(condensed && loading) &&
+      !(pendingPreselect || p2pConfirm || showAutoTransition || debridDown || autoExhausted),
+    pipelineDone,
+  );
+
   const noSourcesConfigured = addons !== null && addons.length === 0 && debrids.length === 0;
+  // The next episode may begin in a small window, but whoever has to choose needs the whole one.
+  useWholeWindow(!showAutoTransition || !!pendingPreselect || !!p2pConfirm || noSourcesConfigured);
 
   if (pendingPreselect) {
     return (
@@ -1200,7 +1227,9 @@ export function PlayPicker({
         meta={meta}
         episode={episode}
         absoluteEpisode={animeAbsoluteEpisode}
-        triedCount={autoCandidates.length}
+        tried={autoCandidates.length}
+        found={allCount}
+        onBack={goBack}
         onBrowseManually={() => {
           setAutoCancelled(true);
           setAutoExhausted(false);
@@ -1218,7 +1247,12 @@ export function PlayPicker({
   );
 
   return (
-    <main ref={setMainRef} className="absolute inset-0 z-60 overflow-y-auto bg-canvas">
+    <main
+      ref={setMainRef}
+      data-tv-way-back=""
+      onKeyDownCapture={oncePerPress}
+      className="absolute inset-0 z-60 overflow-y-auto bg-canvas"
+    >
       {(!modern || settings.pickerModernBackdrop) && <BackdropLayer src={backdropSrc} />}
 
       <div
@@ -1336,7 +1370,7 @@ export function PlayPicker({
         )}
 
         {!addonsSettled && (!filteredPicker || filteredPicker.all.length === 0) && (
-          <CinematicLoader meta={metaForDisplay} />
+          <CinematicLoader meta={metaForDisplay} silent={silentAddons} />
         )}
 
         {result?.debridErrors && result.debridErrors.length > 0 && (
@@ -1402,7 +1436,10 @@ export function PlayPicker({
           !filteredPicker?.noneCached && (
             <PickerEmptyLadder
               meta={meta}
+              otherTitles={animeTitles}
               result={result}
+              streams={filteredPicker?.all ?? NO_STREAMS}
+              silent={silentAddons}
               addonsSettled={addonsSettled}
               pipelineDone={pipelineDone}
               streamIds={streamIds}
@@ -1478,6 +1515,7 @@ export function PlayPicker({
             failedStreams={failedStreams}
             preserveOrder={addonOrderMode || !!hostMatch}
             matchFor={hostMatch ? matchFor : undefined}
+            pick={currentPick}
             onPlay={playManually}
             download={isDownload}
             downloadStateFor={(stream) =>
@@ -1491,7 +1529,12 @@ export function PlayPicker({
           />
         ) : (
           <>
-            {!loading && result && <SourceDiagnostic result={result} debrids={debrids} />}
+            {!loading && result && <SourceDiagnostic result={result} />}
+            {allCount > 0 && silentAddons.length > 0 && (
+              <p role="status" className="text-[12.5px] text-ink-muted">
+                {t("Still waiting for {names}", { names: silentAddons.join(", ") })}
+              </p>
+            )}
 
             {!loading && currentPick && (
               <PrimaryCard

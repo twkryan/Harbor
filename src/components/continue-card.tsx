@@ -1,5 +1,15 @@
+import { TitleLogo } from "@/components/title-logo";
 import { CatalogArtworkImage, catalogLookahead } from "./catalog-artwork";
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+} from "react";
+import { isTvBuild } from "@/lib/platform";
 import {
   isPlaybackRedirectCandidate,
   resolvePlaybackRedirect,
@@ -124,8 +134,19 @@ type Props = {
   ) => void | Promise<void>;
 };
 
+// Titles looked up before, so that a card that comes back has its title from the start.
+const knownEpisodeTitles = new Map<string, string>();
+// How long an episode's title may take before the card shows the time left in its place.
+const TITLE_WAIT_MS = 2500;
 // A page managing its own history can pause the entire row while hidden.
 const noSubscription = () => () => {};
+
+/** On TV the picture waits its turn with those of the other cards. */
+function CardLogo({ keep, onDark, ...props }: ComponentProps<typeof TitleLogo>) {
+  if (isTvBuild())
+    return <CatalogArtworkImage {...(props as ComponentProps<typeof CatalogArtworkImage>)} />;
+  return <TitleLogo keep={keep} onDark={onDark} {...props} />;
+}
 
 export const ContinueCard = memo(function ContinueCard({
   item,
@@ -226,6 +247,7 @@ export const ContinueCard = memo(function ContinueCard({
   const [observedKey, setObservedKey] = useState<string | null>(null);
   const [absoluteNumber, setAbsoluteNumber] = useState<number | null>(null);
   const [epTitle, setEpTitle] = useState<string | null>(null);
+  const [titleSettledFor, setTitleSettledFor] = useState("");
   const [epStill, setEpStill] = useState<string | null>(null);
   const [translated, setTranslated] = useState<{
     key: string;
@@ -390,7 +412,10 @@ export const ContinueCard = memo(function ContinueCard({
                 .catch(() => {});
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setTitleSettledFor(titleSlot);
+          });
         return;
       }
       if (item._id.startsWith("tmdb:")) {
@@ -579,6 +604,13 @@ export const ContinueCard = memo(function ContinueCard({
     sourceIdentity,
   ]);
 
+  const titleSlot = [
+    item._id,
+    ep?.season,
+    ep?.episode,
+    item.state?.video_id,
+    settings.tmdbLanguage,
+  ].join("|");
   useEffect(() => {
     setEpTitle(null);
     setEpStill(null);
@@ -591,18 +623,38 @@ export const ContinueCard = memo(function ContinueCard({
       .then((eps) => {
         if (cancelled) return;
         const found = eps.find((e) => e.episode === ep.episode);
-        if (found?.name) setEpTitle(found.name);
+        if (found?.name) {
+          setEpTitle(found.name);
+          knownEpisodeTitles.set(titleSlot, found.name);
+        }
         if (found?.still) setEpStill(found.still);
         if (found?.airDate) setEpAirDate(found.airDate);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setTitleSettledFor(titleSlot);
+      });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item._id, ep?.season, ep?.episode, kitsuThreeSeg]);
 
-  const episodeTitle = epTitle ?? effectiveKitsuVideo?.title ?? null;
+  const animeTitle = effectiveKitsuVideo?.title;
+  const episodeTitle = epTitle ?? animeTitle ?? knownEpisodeTitles.get(titleSlot) ?? null;
+  useEffect(() => {
+    if (animeTitle && !knownEpisodeTitles.has(titleSlot))
+      knownEpisodeTitles.set(titleSlot, animeTitle);
+  }, [animeTitle, titleSlot]);
+  // The title takes the place of the time left. While it is being looked up neither is shown, so
+  // that the words do not change while one reads them.
+  const titlePending =
+    (ep != null || animeEp != null) && !episodeTitle && titleSettledFor !== titleSlot;
+  useEffect(() => {
+    if (!titlePending) return;
+    const timer = window.setTimeout(() => setTitleSettledFor(titleSlot), TITLE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [titlePending, titleSlot]);
 
   const isAnimeItem = /^(kitsu|mal|anilist|anidb):/.test(item._id);
   const cardKitsuId =
@@ -1084,12 +1136,14 @@ export const ContinueCard = memo(function ContinueCard({
           )}
           {logo && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
-              <CatalogArtworkImage
+              <CardLogo
+                keep={item._id}
                 src={logo}
                 alt=""
                 loading="lazy"
                 decoding="async"
                 className="max-h-[55%] w-auto max-w-[78%] object-contain opacity-80 transition-opacity duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] group-hover:opacity-25"
+                onDark
               />
             </div>
           )}
@@ -1128,7 +1182,8 @@ export const ContinueCard = memo(function ContinueCard({
                   <span className="min-w-0 truncate text-ink-muted">{episodeTitle}</span>
                 </>
               ) : (
-                remaining && (
+                remaining &&
+                !titlePending && (
                   <>
                     {sub && <span className="shrink-0 text-ink-subtle">·</span>}
                     <span className="shrink-0 text-ink-muted">{remaining}</span>

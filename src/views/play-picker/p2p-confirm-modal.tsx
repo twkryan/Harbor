@@ -1,9 +1,11 @@
-import { useT } from "@/lib/i18n";
 import { useCloseOnBack } from "@/lib/use-close-on-back";
 import { Radio, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { TvMenuKeys } from "@/components/tv-modal-close";
 import type { Meta } from "@/lib/cinemeta";
+import { useT } from "@/lib/i18n";
 import { abandonPrewarmedStream, prewarmP2pStream } from "@/lib/streams/p2p-prewarm";
+import { oncePerPress } from "./picker-keys";
 import { formatSize, streamSummaryParts } from "./picker-utils";
 import type { ScoredStream } from "@/lib/streams/types";
 
@@ -45,7 +47,12 @@ export function P2pConfirmModal({
   const title = stream.parsedTitle || stream.title || stream.name || t("This source");
   const summary = streamSummaryParts(stream).filter((p) => !/seed/i.test(p));
   return (
-    <main className="fixed inset-0 z-[120] overflow-hidden bg-black">
+    <main
+      data-tv-focus-scope
+      onKeyDownCapture={oncePerPress}
+      className="fixed inset-0 z-[120] overflow-hidden bg-black"
+    >
+      <TvMenuKeys onClose={onCancel} />
       {backdrop && (
         <img
           src={backdrop}
@@ -89,6 +96,7 @@ export function P2pConfirmModal({
         <div className="flex items-center gap-3 pt-1">
           <button
             type="button"
+            data-tv-initial-focus
             onClick={() => confirm(remember)}
             className="flex h-12 items-center gap-2 rounded-xl bg-accent px-6 text-[14px] font-semibold text-canvas transition-transform hover:scale-[1.02] active:scale-[0.97]"
           >

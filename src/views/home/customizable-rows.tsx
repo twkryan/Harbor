@@ -26,6 +26,8 @@ import { RowControls } from "./row-controls";
 import type { WatchedSet } from "@/lib/playback-history";
 import { collapseWatchedKeys, isTitleWatched } from "@/lib/watched-title";
 import { useSettings } from "@/lib/settings";
+import { HARBOR_CHART_MIN, HarborRankCard } from "@/themes/harbor/harbor-rank-card";
+import { useHarborHomeRow, withHomeSpotlight } from "@/themes/harbor/home-rows";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -171,7 +173,7 @@ type CustomizableRowsProps = {
   onRename: (key: string, label: string) => void;
   onToggleNumerals: (key: string) => void;
   onToggleHero?: (key: string) => void;
-  onLoadMore: (key: string) => void;
+  onLoadMore: (key: string) => void | Promise<unknown>;
   onDeleteCustomSource?: (key: string) => void;
   onEditFolderImages?: (
     sourceId: string,
@@ -328,6 +330,7 @@ const CustomizableRow = memo(function CustomizableRow(
   const mobilePreview = isMobilePhoneLayout();
   const compactLookahead = mobilePreview && isAndroid() && !editMode;
   const posterRow = usePosterRow();
+  const harbor = useHarborHomeRow(row.key, (customization.numerals ?? []).includes(row.key));
   const view = useRowView(props)(row);
   if (!view) return null;
   const { hidden, metas, title, addonLabel, viewAll, ranked } = view;
@@ -356,15 +359,21 @@ const CustomizableRow = memo(function CustomizableRow(
       rowEl = (
         <Row
           title={<RowTitle row={row} title={title} addonLabel={addonLabel} />}
-          min={mobilePreview ? 118 : 180}
+          min={mobilePreview ? 118 : harbor.numberCard ? HARBOR_CHART_MIN : 180}
           shape="rank"
           compactLookahead={compactLookahead}
           scrollKey={`home:${row.key}`}
           onViewAll={viewAll}
         >
-          {metas.slice(0, 10).map((m, i) => (
-            <TopRankCard key={m.id} meta={m} rank={i + 1} />
-          ))}
+          {metas
+            .slice(0, 10)
+            .map((m, i) =>
+              harbor.numberCard ? (
+                <HarborRankCard key={m.id} meta={m} place={i + 1} />
+              ) : (
+                <TopRankCard key={m.id} meta={m} rank={i + 1} />
+              ),
+            )}
         </Row>
       );
     } else {
@@ -377,7 +386,7 @@ const CustomizableRow = memo(function CustomizableRow(
           onEndReached={row.hasMore ? () => onLoadMore(row.key) : undefined}
           onViewAll={viewAll}
         >
-          {metas.map((m, i) => (
+          {withHomeSpotlight(harbor.spotlight, metas, (m, i) => (
             <PickCard key={`${m.id}-${i}`} meta={m} />
           ))}
         </Row>

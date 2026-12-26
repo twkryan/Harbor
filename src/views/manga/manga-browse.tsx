@@ -1,4 +1,5 @@
 import { ArrowDownToLine, BookCheck, ChevronDown, Clock3, Loader2, Sparkles } from "lucide-react";
+import { chosen } from "@/lib/chosen";
 import { Search } from "@/components/icons/search-icon";
 import { isTvBuild } from "@/lib/platform";
 import { VirtualGrid } from "@/components/virtual-grid";
@@ -712,6 +713,7 @@ function FilterButton({
           ? "bg-ink text-canvas"
           : "bg-elevated/40 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated hover:text-ink"
       }`}
+      {...chosen(active)}
     >
       {icon}
       {label}
@@ -746,7 +748,8 @@ function SearchGroupSection({
         </h3>
       </button>
       <div className={open ? "" : "hidden"}>
-        <Row min={140}>
+        {/* Another search shows other titles, and its row begins at the left end. */}
+        <Row min={140} scrollKey={`manga:search:${name}`} scrollAnchorKey={items[0]?.id ?? ""}>
           {items.map((manga) => (
             <MangaCard key={manga.id} manga={manga} onOpen={onOpen} />
           ))}
