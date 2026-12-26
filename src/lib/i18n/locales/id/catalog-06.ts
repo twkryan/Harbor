@@ -473,8 +473,7 @@ const catalog: Record<string, string> = {
     "Subtitle tidak ditemukan. Coba judul lain di atas, atau sesuaikan musim dan episode.",
   "No such captain": "Kapten tersebut tidak ada",
   "No tabs selected": "Tidak ada tab yang dipilih",
-  "No telemetry, no servers, no bundled keys.":
-    "Tanpa telemetri, tanpa server, tanpa kunci bawaan.",
+  "You choose your sources. No bundled keys.": "Kamu memilih sumbermu. Tanpa kunci bawaan.",
   "No themes match your filter.": "Tidak ada tema yang cocok dengan filter Anda.",
   "No themes match your search.": "Tidak ada tema yang cocok dengan pencarian Anda.",
   "No themes to share yet": "Belum ada tema untuk dibagikan",
@@ -548,7 +547,6 @@ const catalog: Record<string, string> = {
   "Not out yet": "Belum dirilis",
   "Not provided": "Tidak diberikan",
   "Not quit without long notice": "Tidak berhenti tanpa pemberitahuan jauh-jauh hari",
-  "Not rated": "Belum dinilai",
   "Not right?": "Bukan?",
   "Not running": "Tidak berjalan",
   "Not set": "Belum diatur",
@@ -627,9 +625,9 @@ const catalog: Record<string, string> = {
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.":
     "Tidak ada yang bisa dikirim. Semua {n} item daftar tontonan adalah anime, yang tidak dapat dilacak Trakt.",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#few":
-    "Tidak ada yang bisa dikirim. Semua {n} item daftar tontonan adalah anime, yang tidak dapat dilacak Trakt.#few",
+    "Tidak ada yang bisa dikirim. Semua {n} item daftar tontonan adalah anime, yang tidak dapat dilacak Trakt.",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#one":
-    "Tidak ada yang bisa dikirim. Semua {n} item daftar tontonan adalah anime, yang tidak dapat dilacak Trakt.#one",
+    "Tidak ada yang bisa dikirim. Semua {n} item daftar tontonan adalah anime, yang tidak dapat dilacak Trakt.",
   "Nothing to set up": "Tidak ada yang perlu disiapkan",
   "Nothing to show for this person.": "Tidak ada yang bisa ditampilkan untuk orang ini.",
   "Nothing to show here right now.": "Tidak ada yang bisa ditampilkan di sini saat ini.",
@@ -897,7 +895,6 @@ const catalog: Record<string, string> = {
   "Open manga details": "Buka detail manga",
   "Open on AniList": "Buka di AniList",
   "Open on IMDb": "Buka di IMDb",
-  "Open on Letterboxd": "Buka di Letterboxd",
   "Open on Trakt": "Buka di Trakt",
   "Open on computer": "Buka di komputer",
   "Open or close the episode panel.": "Buka atau tutup panel episode.",

@@ -284,10 +284,10 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[13.5px] font-semibold text-ink">
-                {snap.mediaTitle || "Now playing"}
+                {snap.mediaTitle || t("Now playing")}
               </span>
               <span className="truncate text-[11.5px] text-ink-muted">
-                {ep ? `${ep} · on your computer` : "on your computer"}
+                {ep ? t("{ep} · on your computer", { ep }) : t("on your computer")}
               </span>
             </span>
           </button>

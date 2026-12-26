@@ -1,9 +1,16 @@
+import interfaceFill from "./vi/interface-fill";
+import interfaceFill2 from "./vi/interface-fill-2";
+import accountSync from "./vi/account-sync";
+import letterboxd from "./vi/letterboxd";
+import profilePrivacy from "./vi/profile-privacy";
 import readerTools from "./vi/reader-tools";
 import seekSteps from "./vi/seek-steps";
 import episodeHeatmap from "./vi/episode-heatmap";
+import screensaver from "./vi/screensaver";
 import reviews from "./vi/reviews";
 import playOrders from "./vi/play-orders";
 import pickerModern from "./vi/picker-modern";
+import androidConnect from "./vi/android-connect";
 import hdrAuto from "./vi/hdr-auto";
 import gameRomLibrary from "./vi/game-rom-library";
 import gameNotes from "./vi/game-notes";
@@ -141,6 +148,7 @@ const vi: Record<string, string> = {
     "Phân loại độ tuổi và lưu ý về nội dung khi bắt đầu phát.",
   ...gameCommunity,
   ...episodeHeatmap,
+  ...screensaver,
   ...torrentDialog,
   "nav.games": "Trò chơi",
   "games.explore": "Khám phá",
@@ -426,6 +434,7 @@ const vi: Record<string, string> = {
   ...playOrders,
   ...pickerModern,
   ...hdrAuto,
+  ...androidConnect,
   ...reviews,
   ...queueBasket,
   ...smartPicture,
@@ -488,6 +497,11 @@ const vi: Record<string, string> = {
     "Refract không thể xác nhận thay đổi danh sách muốn xem. Hãy thử lại.",
   "Refract HTTP {status}": "Refract HTTP {status}",
   ...readerTools,
+  ...profilePrivacy,
+  ...letterboxd,
+  ...accountSync,
+  ...interfaceFill,
+  ...interfaceFill2,
 };
 
 export default vi;

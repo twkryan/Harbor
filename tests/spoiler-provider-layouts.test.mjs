@@ -67,8 +67,11 @@ function loadCinemeta(captured) {
     return null;
   };
   return load("src/views/detail/cinemeta-episodes.tsx", {
+    "@/lib/view": { useView: () => ({}) },
+    "./episode-details-button": { EpisodeDetailsButton: stub },
     ...base,
     "@/lib/season-view-pref": { getViewedSeason: () => 1, setViewedSeason: stub },
+    "@/lib/season-poster-registry": { setShownSeason: stub },
     "@/components/episode-watched-menu": { EpisodeWatchedMenu: stub },
     "@/lib/manual-watched": {
       manualEpisodeKeys: () => ({ watched: [], unwatched: [] }),
@@ -81,6 +84,7 @@ function loadCinemeta(captured) {
     "./episode-download-button": { EpisodeDownloadButton: stub },
     "./episode-reviews-dialog": { EpisodeReviewsButton: stub },
     "@/lib/episode-progress": { resumeDefaultSeason: () => 1 },
+    "@/lib/resume": { readResumeEntry: () => null },
     "@/components/drag-strip": { DragStrip: ({ children }) => children },
     "./episode-grid": {
       EpisodeGrid: ({ episodes, spoilerFor, progressFor }) =>

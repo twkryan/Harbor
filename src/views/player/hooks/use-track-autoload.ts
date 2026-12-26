@@ -609,7 +609,7 @@ export function useTrackAutoload(params: {
             const skipUrls = new Set([
               ...loadedUrls,
               ...(snapRef.current.subtitleTracks ?? [])
-                .map((track) => track.url ?? "")
+                .map((track) => track.originalUrl ?? track.url ?? "")
                 .filter(Boolean),
             ]);
             setInitialSearches((count) => count + 1);
@@ -720,6 +720,17 @@ export function useTrackAutoload(params: {
   const subRestoreTimerRef = useRef<{ id: number; dueAt: number } | null>(null);
   const [subRestoreTick, setSubRestoreTick] = useState(0);
   const embeddedRestoreRef = useRef<string | null>(null);
+  // A reload of the same address starts with the file's own tracks again. Measured against the
+  // choice made before it, those would count as picked by the viewer.
+  const tracksReloading =
+    snap.status === "loading" && !snap.audioTracks.length && !snap.subtitleTracks.length;
+  useEffect(() => {
+    if (!tracksReloading) return;
+    autoSubIdRef.current = null;
+    autoAudioIdRef.current = null;
+    autoTrackKeyRef.current = null;
+    embeddedRestoreRef.current = null;
+  }, [tracksReloading]);
   useEffect(() => {
     subRestoreWaitRef.current = null;
     subRestoreLogRef.current = null;

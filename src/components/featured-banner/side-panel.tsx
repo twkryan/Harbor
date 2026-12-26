@@ -25,11 +25,9 @@ export function SidePanel({
 }) {
   const t = useT();
   const { settings } = useSettings();
-  const [loadedStills, setStills] = useState<{ id: string; urls: string[] }>({
-    id: meta.id,
-    urls: [],
-  });
-  const stills = loadedStills.id === meta.id ? loadedStills.urls : [];
+  const [loadedStills, setStills] = useState<{ id: string; urls: string[] }>({ id: "", urls: [] });
+  const loaded = loadedStills.id === meta.id;
+  const stills = loaded ? loadedStills.urls : [];
   const description = useLocalizedOverview(meta);
   const live = useLiveImdbRating(meta);
 
@@ -56,9 +54,15 @@ export function SidePanel({
   const fallbackBackdrop = meta.background ?? meta.poster;
 
   const tiles = useMemo(() => {
-    const sample = stills.length > 4 ? pickRandom(stills, 4, Date.now() ^ stills.length) : stills;
-    return Array.from({ length: 4 }, (_, i) => sample[i] ?? fallbackBackdrop);
-  }, [stills, fallbackBackdrop]);
+    // Four boxes while the stills load, then only different pictures. One picture
+    // on its own fills the same space as the four.
+    if (!loaded) return [fallbackBackdrop, undefined, undefined, undefined];
+    if (stills.length < 2) return [stills[0] ?? fallbackBackdrop];
+    const count = stills.length < 4 ? 2 : 4;
+    return stills.length > count
+      ? pickRandom(stills, count, Date.now() ^ stills.length)
+      : stills.slice(0, count);
+  }, [loaded, stills, fallbackBackdrop]);
 
   const lightboxImages = stills.length > 0 ? stills : fallbackBackdrop ? [fallbackBackdrop] : [];
 
@@ -78,7 +82,10 @@ export function SidePanel({
           {String(activeIndex + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div
+        data-css-artwork="stills"
+        className={`grid gap-2 ${tiles.length === 1 ? "" : "grid-cols-2"}`}
+      >
         {tiles.map((src, i) => (
           <Still
             meta={meta}
@@ -127,12 +134,13 @@ function Still({
 }) {
   const onContextMenu = useTitleContext(meta, src);
   if (!src) {
-    return <div className="aspect-[16/9] rounded-md bg-elevated/45" />;
+    return <div data-preview-still className="aspect-[16/9] rounded-md bg-elevated/45" />;
   }
   if (!onClick) {
     return (
       <div
         onContextMenu={onContextMenu}
+        data-preview-still
         className="relative aspect-[16/9] overflow-hidden rounded-md border border-edge-soft"
       >
         <img
@@ -150,6 +158,7 @@ function Still({
       onClick={onClick}
       onContextMenu={onContextMenu}
       aria-label={expandLabel}
+      data-preview-still
       className="group/still relative aspect-[16/9] overflow-hidden rounded-md border border-edge-soft transition-colors duration-200 hover:border-ink"
     >
       <img

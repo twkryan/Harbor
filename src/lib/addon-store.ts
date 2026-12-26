@@ -1,7 +1,9 @@
+import { adultContentHidden, isAdultInstallation } from "./addons-store/adult-filter";
+import { t } from "./i18n/translate";
 import { safeFetch as fetch, safeFetchLocal } from "@/lib/safe-fetch";
 import { isLocalNetworkUrl } from "@/lib/local-network";
 import { readActiveStremioAuthKey } from "./auth";
-import { setUserAddons, userAddons, type Addon } from "./addons";
+import { setUserAddons, userAddons, type Addon, type CatalogDef } from "./addons";
 import { durableSetItem } from "./durable-store";
 import {
   applyOrderToItems,
@@ -83,23 +85,23 @@ function primaryProfileId(): string {
   }
 }
 
-function storeKey(kind: "installed" | "disabled"): string {
-  const id = activeProfileId();
+function storeKey(kind: "installed" | "disabled", id = activeProfileId()): string {
   if (kind === "installed") return id ? STORAGE_KEY_PREFIX + id : LEGACY_STORAGE_KEY;
   return id ? DISABLED_KEY_PREFIX + id : LEGACY_DISABLED_KEY;
 }
 
 function migrateLegacy(): void {
   try {
+    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    const legacyDisabled = localStorage.getItem(LEGACY_DISABLED_KEY);
+    if (!legacy && !legacyDisabled) return;
     const pid = primaryProfileId();
     if (!pid) return;
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (legacy) {
       const perKey = STORAGE_KEY_PREFIX + pid;
       if (!localStorage.getItem(perKey)) localStorage.setItem(perKey, legacy);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
-    const legacyDisabled = localStorage.getItem(LEGACY_DISABLED_KEY);
     if (legacyDisabled) {
       const perKey = DISABLED_KEY_PREFIX + pid;
       if (!localStorage.getItem(perKey)) localStorage.setItem(perKey, legacyDisabled);
@@ -188,6 +190,7 @@ const SLIM_MANIFEST_KEYS = [
   "id",
   "name",
   "version",
+  "adult",
   "description",
   "logo",
   "background",
@@ -197,6 +200,28 @@ const SLIM_MANIFEST_KEYS = [
   "catalogs",
   "behaviorHints",
 ] as const;
+
+export function manifestCatalogs(value: unknown): CatalogDef[] {
+  if (!Array.isArray(value)) return [];
+  const catalogs: CatalogDef[] = [];
+  for (const cat of value) {
+    if (!cat || typeof cat.id !== "string" || typeof cat.type !== "string") continue;
+    if (cat.name != null && typeof cat.name !== "string") continue;
+    const extras: CatalogDef["extra"] = cat.extra;
+    const extra = Array.isArray(extras)
+      ? extras
+          .filter((e) => typeof e?.name === "string")
+          .map((e) => ({
+            ...e,
+            options: Array.isArray(e.options)
+              ? e.options.filter((option) => typeof option === "string")
+              : undefined,
+          }))
+      : undefined;
+    catalogs.push({ ...cat, extra });
+  }
+  return catalogs;
+}
 
 function slimManifest(manifest: Addon["manifest"] | undefined): Addon["manifest"] | undefined {
   if (!manifest) return undefined;
@@ -215,29 +240,32 @@ function slimManifest(manifest: Addon["manifest"] | undefined): Addon["manifest"
     if (k === "background" && typeof v === "string" && v.startsWith("data:")) {
       continue;
     }
-    if (k === "catalogs" && Array.isArray(v)) {
-      out[k] = (v as Array<Record<string, unknown>>).map((c) => ({
+    if (k === "catalogs") {
+      out[k] = manifestCatalogs(v).map((c) => ({
         id: c.id,
         type: c.type,
         name: c.name,
         extraSupported: Array.isArray(c.extraSupported)
           ? c.extraSupported.filter((name): name is string => typeof name === "string")
           : undefined,
-        extra: Array.isArray(c.extra)
-          ? (c.extra as Array<Record<string, unknown>>).map((e) => ({
-              name: e.name,
-              isRequired: e.isRequired,
-              options: Array.isArray(e.options)
-                ? e.options.filter((option): option is string => typeof option === "string")
-                : undefined,
-            }))
-          : undefined,
+        extra: c.extra?.map(({ name, isRequired, options }) => ({ name, isRequired, options })),
       }));
       continue;
     }
     out[k] = v;
   }
   return out as Addon["manifest"];
+}
+
+// Observe both stores for one profile without parsing its manifests. Raw
+// snapshots stay local to the cache and never become persisted media keys.
+export function addonStoreSnapshot() {
+  migrateLegacy();
+  const id = activeProfileId();
+  return {
+    installed: localStorage.getItem(storeKey("installed", id)),
+    disabled: localStorage.getItem(storeKey("disabled", id)),
+  };
 }
 
 export function loadInstalled(): InstalledAddon[] {
@@ -407,17 +435,28 @@ function validateManifest(
     return { ok: false, error: "Manifest is missing an `id`." };
   if (typeof obj.name !== "string" || obj.name.length === 0)
     return { ok: false, error: "Manifest is missing a `name`." };
+  if (obj.catalogs != null) obj.catalogs = manifestCatalogs(obj.catalogs);
   return { ok: true, manifest: obj as Addon["manifest"] };
 }
 
 const pendingManifests = new Map<string, Promise<Addon["manifest"]>>();
-const manifestCooldowns = new Map<string, { until: number; error: Error }>();
+
+export class ManifestRateLimitError extends Error {
+  readonly until: number;
+
+  constructor(until: number) {
+    super("Manifest fetch failed (HTTP 429).");
+    this.until = until;
+  }
+}
+
+const manifestCooldowns = new Map<string, ManifestRateLimitError>();
 
 export function fetchManifestAt(transportUrl: string): Promise<Addon["manifest"]> {
   const pending = pendingManifests.get(transportUrl);
   if (pending) return pending;
   const cooldown = manifestCooldowns.get(transportUrl);
-  if (cooldown && cooldown.until > Date.now()) return Promise.reject(cooldown.error);
+  if (cooldown && cooldown.until > Date.now()) return Promise.reject(cooldown);
   manifestCooldowns.delete(transportUrl);
   const request = fetchManifestUncached(transportUrl).finally(() => {
     pendingManifests.delete(transportUrl);
@@ -433,7 +472,6 @@ async function fetchManifestUncached(transportUrl: string): Promise<Addon["manif
   const doFetch = isLocalNetworkUrl(transportUrl) ? safeFetchLocal : fetch;
   const res = await doFetch(transportUrl, { headers: { Accept: "application/json" } });
   if (!res.ok) {
-    const error = new Error(`Manifest fetch failed (HTTP ${res.status}). Check the URL.`);
     if (res.status === 429) {
       // Profile switches and picker retries must honor the same server cooldown.
       const retryAfter = res.headers?.get("retry-after")?.trim();
@@ -444,12 +482,13 @@ async function fetchManifestUncached(transportUrl: string): Promise<Addon["manif
           : retryAfter
             ? Date.parse(retryAfter)
             : NaN;
-      manifestCooldowns.set(transportUrl, {
-        until: Number.isFinite(until) && until > Date.now() ? until : Date.now() + 60_000,
-        error,
-      });
+      const error = new ManifestRateLimitError(
+        Number.isFinite(until) && until > Date.now() ? until : Date.now() + 60_000,
+      );
+      manifestCooldowns.set(transportUrl, error);
+      throw error;
     }
-    throw error;
+    throw new Error(`Manifest fetch failed (HTTP ${res.status}). Check the URL.`);
   }
   let json: unknown;
   try {
@@ -468,8 +507,15 @@ export type InstallResult = {
   replaced: boolean;
 };
 
+export function checkAdultAddonInstall(manifest: Addon["manifest"], transportUrl?: string): void {
+  if (adultContentHidden() && isAdultInstallation({ manifest, transportUrl })) {
+    throw new Error(t("Turn off Hide adult content in Settings to install this addon."));
+  }
+}
+
 export async function installAddon(id: string, transportUrl: string): Promise<Addon> {
   const manifest = await fetchManifestAt(transportUrl);
+  checkAdultAddonInstall(manifest, transportUrl);
   const canonicalId = manifest.id || id;
   const before = loadInstalled();
   // Deduplicate by URL (re-installs) and, for a lone install, by ID (URL changed during
@@ -490,11 +536,15 @@ export async function installAddon(id: string, transportUrl: string): Promise<Ad
   saveInstalled(next);
   const addon: Addon = { manifest, transportUrl };
   if (isNuvioProviderActive()) {
-    const { resolveEffectiveNuvioAddonSlot, addAddonToNuvio } =
+    const { resolveEffectiveNuvioAddonSlot, addAddonToNuvio, announceNuvioAddonsChanged } =
       await import("@/lib/nuvio/nuvio-sync");
     const slot = resolveEffectiveNuvioAddonSlot();
-    await addAddonToNuvio(slot, { url: transportUrl, name: manifest.name || canonicalId });
-    window.dispatchEvent(new CustomEvent("harbor:nuvio-addons-changed"));
+    await addAddonToNuvio(slot, {
+      url: transportUrl,
+      name: manifest.name || canonicalId,
+      manifest,
+    });
+    announceNuvioAddonsChanged();
   } else {
     await pushToStremio(addon, "install", replacedUrls);
   }
@@ -508,6 +558,7 @@ export async function installFromUrl(
   const parsed = parseAddonUrl(rawUrl);
   if (parsed.kind === "error") throw new Error(parsed.message);
   const manifest = await fetchManifestAt(parsed.url);
+  checkAdultAddonInstall(manifest, parsed.url);
   const id = manifest.id;
   const before = loadInstalled();
   const replaceUrl = options.replaceUrl !== parsed.url ? options.replaceUrl : undefined;
@@ -536,11 +587,15 @@ export async function installFromUrl(
   const addon: Addon = { manifest, transportUrl: parsed.url };
   let synced = false;
   if (isNuvioProviderActive()) {
-    const { resolveEffectiveNuvioAddonSlot, addAddonToNuvio } =
+    const { resolveEffectiveNuvioAddonSlot, addAddonToNuvio, announceNuvioAddonsChanged } =
       await import("@/lib/nuvio/nuvio-sync");
     const slot = resolveEffectiveNuvioAddonSlot();
-    synced = await addAddonToNuvio(slot, { url: parsed.url, name: manifest.name || id });
-    window.dispatchEvent(new CustomEvent("harbor:nuvio-addons-changed"));
+    synced = await addAddonToNuvio(slot, {
+      url: parsed.url,
+      name: manifest.name || id,
+      manifest,
+    });
+    announceNuvioAddonsChanged();
   } else {
     synced = await pushToStremio(addon, "install", replacedUrls);
   }
@@ -564,11 +619,11 @@ export async function uninstallAddon(id: string, transportUrl?: string): Promise
   const targetUrl = transportUrl || (removed[0]?.transportUrl ?? null);
   if (isNuvioProviderActive()) {
     if (targetUrl) {
-      const { resolveEffectiveNuvioAddonSlot, deleteAddonFromNuvio } =
+      const { resolveEffectiveNuvioAddonSlot, deleteAddonFromNuvio, announceNuvioAddonsChanged } =
         await import("@/lib/nuvio/nuvio-sync");
       const slot = resolveEffectiveNuvioAddonSlot();
       await deleteAddonFromNuvio(slot, targetUrl);
-      window.dispatchEvent(new CustomEvent("harbor:nuvio-addons-changed"));
+      announceNuvioAddonsChanged();
     }
   } else {
     const authKey = readAuthKey();

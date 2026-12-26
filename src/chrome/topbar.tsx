@@ -1,3 +1,4 @@
+import { isAndroid } from "@/lib/platform";
 import { ArrowLeft } from "lucide-react";
 import { WindowControlButton as Control, WindowControlGlyph } from "./window-control-button";
 import { Search } from "@/components/icons/search-icon";
@@ -91,7 +92,9 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
     const blur = blurRef.current;
     if (!scrollBlur || !blur) return;
     let frame = 0;
-    let main: HTMLElement | null = document.querySelector(".harbor-layer-active main");
+    let main: HTMLElement | null = document.querySelector(
+      ".harbor-layer-active:not([data-layer-inactive]) main",
+    );
     let scrolled = false;
     const update = () => {
       frame = 0;
@@ -104,7 +107,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
       const target = event.target;
       if (!(target instanceof HTMLElement) || target.tagName !== "MAIN") return;
       if (target !== main) {
-        if (!target.closest(".harbor-layer-active")) return;
+        if (!target.closest(".harbor-layer-active:not([data-layer-inactive])")) return;
         main = target;
       }
       if (!frame) frame = requestAnimationFrame(update);
@@ -140,7 +143,11 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
     : "w-[14rem] sm:w-[20rem] lg:w-[24rem] xl:w-[28rem] hover:w-[18rem] sm:hover:w-[24rem] lg:hover:w-[28rem] xl:hover:w-[34rem] focus-within:w-[18rem] sm:focus-within:w-[24rem] lg:focus-within:w-[28rem] xl:focus-within:w-[34rem]";
   const dragProps = IS_TAURI && !fullscreen ? { "data-tauri-drag-region": true } : {};
   const hybridBar =
-    IS_TAURI && !settings.useNativeTitleBar && settings.hybridTitleBar && !fullscreen;
+    IS_TAURI &&
+    !isAndroid() &&
+    !settings.useNativeTitleBar &&
+    settings.hybridTitleBar &&
+    !fullscreen;
   return (
     <header
       data-cleannav={settings.topbarAppearance === "transparent" ? "on" : undefined}
@@ -164,7 +171,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
       <div
         {...dragProps}
         data-harbor-topbar-content
-        className={`relative z-10 grid h-full grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-8 ${
+        className={`relative z-10 grid h-full grid-cols-[minmax(max-content,1fr)_auto_1fr] items-center gap-3 px-4 sm:px-8 ${
           hybridBar ? "pt-11" : ""
         }`}
       >
@@ -218,7 +225,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
               {!onLiveRoot && !kid && <TogetherButton />}
             </div>
           )}
-          {IS_TAURI && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
+          {IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
             <div className="ms-1 flex shrink-0 items-center gap-2">
               <Control label={t("chrome.minimize")} onClick={minimize}>
                 <WindowControlGlyph kind="minimize" />
@@ -257,6 +264,7 @@ function CloseConfirmKids({
   const t = useT();
   return createPortal(
     <div
+      data-back-layer
       className="fixed inset-0 z-[290] flex items-center justify-center bg-black/60 px-8 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();

@@ -2,6 +2,15 @@ import { dispatchTvNav } from "@/lib/keyboard-navigation";
 import { flushSync } from "react-dom";
 import type { RemoteNavKey } from "./protocol";
 
+export function pressBigPictureKey(code: string): void {
+  const target = document.activeElement ?? window;
+  for (const type of ["keydown", "keyup"]) {
+    target.dispatchEvent(
+      new KeyboardEvent(type, { key: code, code, bubbles: true, cancelable: true }),
+    );
+  }
+}
+
 /** Reveal the player before measuring its controls for directional navigation. */
 export function injectHostNav(key: RemoteNavKey): void {
   if (typeof window === "undefined") return;

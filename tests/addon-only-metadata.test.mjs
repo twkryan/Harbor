@@ -1,3 +1,4 @@
+import * as adultFilter from "../src/lib/addons-store/adult-filter.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -19,6 +20,7 @@ function load(file, dependencies, globals = {}) {
     setTimeout,
     clearTimeout,
     require(name) {
+      if (name === "./addons-store/adult-filter") return adultFilter;
       assert.ok(name in dependencies, `Unexpected import ${name}`);
       return dependencies[name];
     },
@@ -192,6 +194,12 @@ test("addon-only mode allows a configured TMDB key but blocks an empty one", asy
   assert.equal(await client.get("", "movie/123"), null);
 });
 
+const texts = async (entries) => entries.map((entry) => entry.text);
+const untranslated = {
+  "@/lib/providers/tmdb/tmdb-title-fallback": { shouldUseEnglishTitle: () => false },
+  "@/lib/metadata-ai-translation": { aiTranslateTitles: texts, aiTranslateOverviews: texts },
+};
+
 test("search distinguishes addon-only mode from an actual TMDB outage with a saved key", async () => {
   let only = true;
   let requests = 0;
@@ -216,6 +224,7 @@ test("search distinguishes addon-only mode from an actual TMDB outage with a sav
     "@/lib/settings/load": { loadStoredSettings: () => ({ translateTitles: false }) },
     "@/lib/safe-fetch": {},
     "@/lib/anilist/browse": {},
+    ...untranslated,
   });
   const disabled = await search.searchAll("saved-key", "Batman");
   assert.equal(requests, 0);
@@ -262,6 +271,7 @@ test("translated TMDB search starts both language lookups before either can fini
     "@/lib/settings/load": { loadStoredSettings: () => ({ translateTitles: true }) },
     "@/lib/safe-fetch": {},
     "@/lib/anilist/browse": {},
+    ...untranslated,
   });
   const pending = search.searchAll("fixture", "Batman");
   assert.deepEqual(requests, [
@@ -330,6 +340,37 @@ const completeMeta = (name) => ({
 const metaAddon = (id, resources = ["meta"]) => ({
   manifest: { id, name: id, resources },
   transportUrl: `https://${id}.test/manifest.json`,
+});
+
+test("metadata ranking derives keys once per installed configuration and follows edits", () => {
+  let calls = 0;
+  const { orderedMetadataAddons, metadataAddonKey } = load("metadata-addons.ts", {
+    "./addon-configuration-key": {
+      addonConfigurationKey: (url) => {
+        calls++;
+        return url.startsWith("https://") ? url : undefined;
+      },
+    },
+    "./addons-store/reorder": {
+      applyOrderToItems: (items) => [...items],
+      loadDisplayOrder: () => [],
+    },
+  });
+  const first = metaAddon("one");
+  const second = metaAddon("two");
+  second.manifest.id = first.manifest.id;
+  const sort = () => orderedMetadataAddons([first, second], [second.transportUrl]);
+  assert.equal(sort()[0], second);
+  assert.equal(sort()[0], second);
+  assert.equal(calls, 2);
+  first.transportUrl = second.transportUrl;
+  assert.equal(sort().length, 1);
+  assert.equal(calls, 3);
+  first.transportUrl = "harbor-plugin://local";
+  assert.equal(metadataAddonKey(first), "one");
+  first.manifest.id = "updated";
+  assert.equal(metadataAddonKey(first), "updated");
+  assert.equal(calls, 4);
 });
 
 test("metadata order ignores non-meta addons and recognizes custom ID namespaces", () => {

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { useT } from "@/lib/i18n";
+import { isRtl, useT, useUiLanguage } from "@/lib/i18n";
 
 const CHEVRON =
   "M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z";
@@ -36,6 +36,7 @@ export function NavArrow({
   size = 32,
   className = "",
   tabIndex,
+  scrollsRow,
 }: {
   dir: "left" | "right" | "up" | "down";
   onClick: () => void;
@@ -43,6 +44,8 @@ export function NavArrow({
   size?: number;
   className?: string;
   tabIndex?: number;
+  /** Moving along the row already scrolls it, so a remote passes over the arrow. */
+  scrollsRow?: boolean;
 }) {
   return (
     <button
@@ -50,6 +53,7 @@ export function NavArrow({
       onClick={onClick}
       aria-label={label}
       tabIndex={tabIndex}
+      data-tv-skip={scrollsRow ? "true" : undefined}
       className={`grid place-items-center text-white/85 drop-shadow-[0_2px_7px_rgba(0,0,0,0.75)] transition-all duration-150 hover:scale-110 hover:text-white active:scale-95 ${className}`}
     >
       <NavChevron dir={dir} size={size} />
@@ -75,8 +79,10 @@ export function RailChevron({
   always?: boolean;
 }) {
   const t = useT();
-  const label = t(side === "left" ? "Scroll left" : "Scroll right");
-  const enter = side === "left" ? "-translate-x-2.5" : "translate-x-2.5";
+  // `side` is the start or end of the rail. Right-to-left, those are the other way round on screen.
+  const points = isRtl(useUiLanguage()) ? (side === "left" ? "right" : "left") : side;
+  const label = t(points === "left" ? "Scroll left" : "Scroll right");
+  const enter = points === "left" ? "-translate-x-2.5" : "translate-x-2.5";
   const chev = !visible
     ? "opacity-0"
     : always
@@ -104,7 +110,7 @@ export function RailChevron({
         <span
           className={`grid place-items-center text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.95)] transition-all duration-[320ms] ease-[cubic-bezier(0.34,1.45,0.5,1)] group-active/edge:scale-90 ${chev}`}
         >
-          <NavChevron dir={side} size={size} />
+          <NavChevron dir={points} size={size} />
         </span>
       </button>
     </div>

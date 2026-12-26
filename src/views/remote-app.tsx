@@ -28,6 +28,7 @@ import { HarborLoader } from "@/components/harbor-loader";
 import { HarborMark } from "@/components/icons/harbor-mark";
 import type { CastDeviceInfo } from "@/lib/cast";
 import { useKeyboardNavigation } from "@/lib/keyboard-navigation";
+import type { useRemoteClient } from "@/lib/remote/use-remote-client";
 import { useMobileRemote } from "./mobile/mobile-remote";
 import { TouchpadSurface } from "./mobile/touchpad-surface";
 import type {
@@ -685,8 +686,28 @@ function RemoteBody({
 const DISCONNECT_OVERLAY_MS = 1200;
 
 export function RemoteApp({ active, onHome }: { active: boolean; onHome: () => void }) {
-  const t = useT();
   const { connected, snapshot, sendCommand } = useMobileRemote();
+  return (
+    <RemoteSurface
+      active={active}
+      client={{ status: connected ? "connected" : "connecting", snapshot, sendCommand }}
+      onLeave={onHome}
+    />
+  );
+}
+
+export function RemoteSurface({
+  client,
+  active = true,
+  onLeave,
+}: {
+  client: Pick<ReturnType<typeof useRemoteClient>, "status" | "snapshot" | "sendCommand">;
+  active?: boolean;
+  onLeave: () => void;
+}) {
+  const t = useT();
+  const { status, snapshot, sendCommand } = client;
+  const connected = status === "connected";
   const [sheetOpen, setSheetOpen] = useState(false);
   const [wasConnected, setWasConnected] = useState(false);
   const [showDisconnected, setShowDisconnected] = useState(false);
@@ -781,7 +802,7 @@ export function RemoteApp({ active, onHome }: { active: boolean; onHome: () => v
             <RemoteBody
               active={active}
               snapshot={snapshot}
-              onBack={onHome}
+              onBack={onLeave}
               onOpenRenderers={() => {
                 sendCommand({ action: "castDiscover" });
                 setSheetOpen(true);

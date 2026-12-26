@@ -211,10 +211,8 @@ function TranslationSelect({
                     onChange(option.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start transition-colors ${
-                    active
-                      ? "bg-raised text-ink"
-                      : "text-ink-muted hover:bg-elevated hover:text-ink"
+                  className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-start transition-colors ${
+                    active ? "bg-raised text-ink" : "text-ink-muted hover:bg-raised hover:text-ink"
                   }`}
                 >
                   <span className="min-w-0 flex-1">
@@ -515,6 +513,7 @@ function LocalFolderTutorial({ onClose, onChoose }: { onClose: () => void; onCho
 }
 
 function GutenbergQuickAdd() {
+  const t = useT();
   const [added, setAdded] = useState(() => hasEBookGutendex());
   return (
     <div className={`group ${CARD}`}>
@@ -528,7 +527,7 @@ function GutenbergQuickAdd() {
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[16px] font-semibold text-ink">Project Gutenberg</span>
           <span className="truncate text-[13px] text-ink-muted">
-            75,000 free public domain books, no account needed
+            {t("75,000 free public domain books, no account needed")}
           </span>
         </span>
         <span className="grid h-9 w-9 shrink-0 place-items-center text-ink-muted">

@@ -4,6 +4,7 @@ import { Play } from "@/components/icons/play-filled";
 import { useEffect, useMemo, useState } from "react";
 import { AddonLogo, AddonLogoStack } from "@/components/addon-logo";
 import { CopyLinkButton, resolveStreamLink } from "@/components/player/copy-link-button";
+import { soundOf } from "@/components/dub-sub-pill";
 import { FlagStack } from "@/components/flag";
 import { FormatBadge, RuleBadges } from "@/components/format-badge";
 import { HostMatchChip } from "@/components/host-match-chip";
@@ -214,6 +215,7 @@ function SourceRow({
       : part,
   );
   const link = resolveStreamLink(stream);
+  const languages = soundOf(stream);
   const title = displayTitle(stream, showName, episode, absoluteEpisode);
   const fname = settings.pickerShowFilename ? torrentFilename(stream) : "";
   const contributor =
@@ -231,9 +233,9 @@ function SourceRow({
       <button
         onClick={onPlay}
         disabled={resolving}
-        className={`group flex w-full items-start gap-4 px-5 py-4 text-start transition-colors hover:bg-ink/5 disabled:cursor-wait disabled:opacity-60 ${playedLast ? "bg-accent/10 ring-1 ring-inset ring-accent/70" : ""}`}
+        className={`group flex w-full items-start gap-4 px-5 py-4 text-start max-sm:flex-col max-sm:gap-2.5 max-sm:px-4 transition-colors hover:bg-ink/5 disabled:cursor-wait disabled:opacity-60 ${playedLast ? "bg-accent/10 ring-1 ring-inset ring-accent/70" : ""}`}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 max-sm:w-full">
           {playedLast && <PlayedLastBadge />}
           <div className="flex min-w-0 items-center gap-2">
             <p className="min-w-0 truncate font-mono text-[14px] text-ink">{title}</p>
@@ -259,17 +261,11 @@ function SourceRow({
             </span>
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2 pt-0.5">
+        <div className="flex shrink-0 flex-col items-end gap-2 pt-0.5 max-sm:w-full max-sm:flex-row-reverse max-sm:flex-wrap max-sm:items-center max-sm:justify-between">
           <div className="flex items-center gap-3">
             {link && <CopyLinkButton url={link} />}
             <HostMatchChip match={match} />
-            {stream.audioLanguages.filter((l) => l.toLowerCase() !== "unknown").length > 0 && (
-              <FlagStack
-                languages={stream.audioLanguages.filter((l) => l.toLowerCase() !== "unknown")}
-                size="md"
-                max={4}
-              />
-            )}
+            {languages.length > 0 && <FlagStack languages={languages} size="md" max={4} />}
             {libraryDebrids.length > 0 ? (
               <span className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-accent">
                 <Zap size={12} fill="currentColor" strokeWidth={0} />
