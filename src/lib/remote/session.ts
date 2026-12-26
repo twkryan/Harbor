@@ -1,6 +1,7 @@
 import type { PlayerBridge, PlayerSnapshot } from "@/lib/player/bridge";
 import type { CastDeviceInfo } from "@/lib/cast";
 import type { PlayerSrc } from "@/lib/view";
+import { handleRemotePointer } from "./host-pointer";
 import { injectHostNav } from "./inject-host-nav";
 import { tvFocus } from "@/lib/keyboard-navigation";
 import { setSleepMode } from "@/lib/sleep-timer-store";
@@ -124,13 +125,17 @@ function clearStickyMedia() {
   sticky = null;
 }
 
+// Keep the displayed pause action and legacy toggle commands consistent through buffering.
+function remotePlaying(b: RemotePlaybackBinding): boolean {
+  if (b.castDevice) return b.castPlaying;
+  const status = b.snap.status;
+  return status === "playing" || status === "loading" || status === "ready";
+}
+
 function rememberStickyFromBinding(b: RemotePlaybackBinding) {
   if (!b.src) return;
   const casting = !!b.castDevice;
-  const status = b.snap.status;
-  const playing = casting
-    ? b.castPlaying
-    : status === "playing" || status === "loading" || status === "ready";
+  const playing = remotePlaying(b);
   sticky = {
     mediaId: b.src.meta.id,
     mediaTitle: remoteMediaTitle(b.src),
@@ -348,12 +353,7 @@ function buildRemoteSnapshotInner(positionSec?: number): RemoteSnapshot {
   }
 
   const casting = !!b.castDevice;
-  const status = b.snap.status;
-  // Treat loading/ready as playing so remote doesn't flash paused between
-  // buffer stalls / episode loads.
-  const playing = casting
-    ? b.castPlaying
-    : status === "playing" || status === "loading" || status === "ready";
+  const playing = remotePlaying(b);
   const pos = casting ? b.castPositionSec || positionSec || 0 : (positionSec ?? b.snap.positionSec);
   const target: RemoteTarget = casting
     ? {
@@ -402,10 +402,32 @@ function buildRemoteSnapshotInner(positionSec?: number): RemoteSnapshot {
   };
 }
 
-export async function dispatchRemoteCommand(command: RemoteCommand): Promise<void> {
+const playerActivity = new Set<RemoteCommand["action"]>([
+  "play",
+  "pause",
+  "togglePlayback",
+  "seek",
+  "setVolume",
+  "setMuted",
+  "prevEpisode",
+  "nextEpisode",
+  "setSpeed",
+  "toggleSubtitles",
+]);
+
+export async function dispatchRemoteCommand(
+  command: RemoteCommand,
+  clientId?: number,
+): Promise<void> {
+  if (typeof window !== "undefined" && playerActivity.has(command.action)) {
+    window.dispatchEvent(new Event("harbor:controller-activity"));
+  }
   const b = binding;
 
   switch (command.action) {
+    case "pointer":
+      if (clientId !== undefined) handleRemotePointer(command, clientId);
+      return;
     case "ping":
     case "castDiscover":
       return;
@@ -418,7 +440,10 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
         notify();
         return;
       }
+      const field = typeof document !== "undefined" ? document.activeElement : null;
+      const activateField = command.key === "select" && field?.hasAttribute("data-search-nav-mode");
       injectHostNav(command.key);
+      if (activateField && document.activeElement === field && armFocusedTextEntry()) notify();
       return;
     }
     case "setText": {
@@ -445,6 +470,7 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
         );
         if (el) {
           tvFocus(el);
+          if (el.hasAttribute("data-search-nav-mode")) injectHostNav("select");
           return;
         }
         if (tries++ < 10) window.setTimeout(focusSearchField, 70);
@@ -545,7 +571,7 @@ export async function dispatchRemoteCommand(command: RemoteCommand): Promise<voi
     }
     case "togglePlayback": {
       if (!b) return;
-      const playing = b.castDevice ? b.castPlaying : b.snap.status === "playing";
+      const playing = remotePlaying(b);
       if (b.castDevice) {
         if (playing) await b.pauseCast();
         else await b.playCast();

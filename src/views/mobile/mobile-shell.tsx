@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
 import { Pause, Play } from "lucide-react";
 import { isMangaReaderRoute } from "@/lib/platform";
 import { isSetupRoute } from "@/lib/platform";
@@ -117,7 +118,9 @@ function ShellBody() {
           )}
         </TabLayer>
         <TabLayer active={tab === "remote"}>
-          {seen.has("remote") && <RemoteSurface active={tab === "remote"} />}
+          {seen.has("remote") && (
+            <RemoteSurface active={tab === "remote"} onHome={() => selectTab("home")} />
+          )}
         </TabLayer>
       </div>
       {showNowPlaying && <NowPlayingBar onExpand={() => selectTab("remote")} />}
@@ -233,7 +236,8 @@ const NOW_PLAYING_CSS = `
 `;
 
 function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
-  const { connected, snapshot } = useMobileRemote();
+  const t = useT();
+  const { connected, snapshot, sendCommand } = useMobileRemote();
   const { sheetOpen } = useSheetLock();
   const active = connected && !snapshot.idle && !!snapshot.mediaId;
   const [render, setRender] = useState(active);
@@ -267,38 +271,46 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
       <div
         className={`w-[min(440px,100%)] ${active ? "harbor-nowplaying-in" : "harbor-nowplaying-out"}`}
       >
-        <button
-          type="button"
-          onClick={onExpand}
-          className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border border-edge-soft/60 bg-elevated/80 p-2 pe-4 text-start shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-transform active:scale-[0.99]"
-        >
-          <span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface">
-            {snap.posterUrl && (
-              <img src={snap.posterUrl} alt="" className="h-full w-full object-cover" />
-            )}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13.5px] font-semibold text-ink">
-              {snap.mediaTitle || "Now playing"}
+        <div className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border border-edge-soft/60 bg-elevated/80 p-2 pe-4 text-start shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)] backdrop-blur-2xl transition-transform active:scale-[0.99]">
+          <button
+            type="button"
+            onClick={onExpand}
+            className="flex min-w-0 flex-1 items-center gap-3 text-start"
+          >
+            <span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface">
+              {snap.posterUrl && (
+                <img src={snap.posterUrl} alt="" className="h-full w-full object-cover" />
+              )}
             </span>
-            <span className="truncate text-[11.5px] text-ink-muted">
-              {ep ? `${ep} · on your computer` : "on your computer"}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[13.5px] font-semibold text-ink">
+                {snap.mediaTitle || "Now playing"}
+              </span>
+              <span className="truncate text-[11.5px] text-ink-muted">
+                {ep ? `${ep} · on your computer` : "on your computer"}
+              </span>
             </span>
-          </span>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-canvas">
+          </button>
+          <button
+            type="button"
+            disabled={!active}
+            aria-label={snap.playing ? t("Pause") : t("Play")}
+            onClick={() => sendCommand({ action: snap.playing ? "pause" : "play" })}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-canvas"
+          >
             {snap.playing ? (
               <Pause size={16} strokeWidth={0} fill="currentColor" />
             ) : (
               <Play size={16} strokeWidth={0} fill="currentColor" />
             )}
-          </span>
-        </button>
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-function RemoteSurface({ active }: { active: boolean }) {
+function RemoteSurface({ active, onHome }: { active: boolean; onHome: () => void }) {
   const { snapshot } = useMobileRemote();
   const style = useMobileRemoteStyle();
   const content = snapshot.manga?.open ? (
@@ -309,7 +321,7 @@ function RemoteSurface({ active }: { active: boolean }) {
     <DpadRemote />
   ) : (
     <Suspense fallback={<FullLoader />}>
-      <RemoteApp />
+      <RemoteApp active={active} onHome={onHome} />
     </Suspense>
   );
   return <div className="min-h-0 flex-1 overflow-hidden overscroll-none">{content}</div>;
