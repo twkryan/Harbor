@@ -1,3 +1,4 @@
+import { CatalogArtworkImage, catalogLookahead } from "./catalog-artwork";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   isPlaybackRedirectCandidate,
@@ -27,7 +28,8 @@ import { Tooltip } from "@/views/detail/tooltip";
 import { useProfiles, sharesStremioStorage } from "@/lib/profiles";
 import { useAuth } from "@/lib/auth";
 import { useSettings } from "@/lib/settings";
-import { useView, type PlayEpisode } from "@/lib/view";
+import { cannotHover, isTouchTap } from "@/lib/touch-tap";
+import { useViewActions, type PlayEpisode } from "@/lib/view";
 import { getWatchedBy } from "@/lib/watched-by";
 import { resolveLocalPlayVersions } from "@/lib/local-library/playback";
 import { localPlayerSrc } from "@/lib/local-library/player-src";
@@ -110,6 +112,7 @@ function escapeRegExp(s: string): string {
 type Props = {
   item: LibraryItem;
   watched?: boolean;
+  animeRevision?: number;
   onDismiss?: ContinueDismiss;
   /**
    * Overrides the default play behaviour. The local library row passes this
@@ -121,13 +124,17 @@ type Props = {
   ) => void | Promise<void>;
 };
 
+// A page managing its own history can pause the entire row while hidden.
+const noSubscription = () => () => {};
+
 export const ContinueCard = memo(function ContinueCard({
   item,
   watched = false,
+  animeRevision,
   onDismiss,
   onPlayOverride,
 }: Props) {
-  const { openMeta, openPicker, openPlayer } = useView();
+  const { openMeta, openPicker, openPlayer } = useViewActions();
   const t = useT();
   const { settings } = useSettings();
   const { authKey } = useAuth();
@@ -231,7 +238,10 @@ export const ContinueCard = memo(function ContinueCard({
   const mountedRef = useRef(true);
   const attemptRef = useRef<{ successKey: string; cancel: () => void } | null>(null);
   const inFlightRef = useRef<{ successKey: string } | null>(null);
-  const animeIdsVersion = useSyncExternalStore(subscribeAnimeCwIds, animeCwIdsVersion);
+  const animeIdsVersion = useSyncExternalStore(
+    animeRevision === undefined ? subscribeAnimeCwIds : noSubscription,
+    animeRevision === undefined ? animeCwIdsVersion : () => animeRevision,
+  );
   const detectedVersion = useDetectedAnimeVersion();
   const nativeRow = /^(kitsu|mal|anilist|anidb):/.test(item._id);
   const requestKey = [
@@ -436,7 +446,7 @@ export const ContinueCard = memo(function ContinueCard({
           io.disconnect();
         }
       },
-      { rootMargin: "200px 0px" },
+      catalogLookahead(el, "200px 0px"),
     );
     io.observe(el);
     return () => {
@@ -989,6 +999,13 @@ export const ContinueCard = memo(function ContinueCard({
     // Shared commands report errors for both original controls and context-menu execution.
     void command().catch(() => {});
   };
+  // The play button only shows on hover, so a tap on the picture has to start playback itself.
+  const tapPlays = settings.instantPlay && cannotHover();
+  const onCardActivate = (event: React.MouseEvent) =>
+    runControl(
+      event,
+      settings.instantPlay && isTouchTap(event.nativeEvent) ? commands.play : commands.chooseSource,
+    );
   const onCardContext = (e: React.MouseEvent) =>
     openContextMenu(e, {
       kind: "meta",
@@ -1018,16 +1035,20 @@ export const ContinueCard = memo(function ContinueCard({
         ref={cardRef}
         type="button"
         data-continue-card-trigger
-        onClick={(event) => runControl(event, commands.chooseSource)}
+        onClick={onCardActivate}
         disabled={pending || playbackBlocked}
-        aria-label={`${t("Choose another source")}: ${displayTitle}`}
-        title={t("Choose another source")}
+        aria-label={
+          tapPlays
+            ? t("Play {name}", { name: displayTitle })
+            : `${t("Choose another source")}: ${displayTitle}`
+        }
+        title={t(tapPlays ? "Play" : "Choose another source")}
         className="block w-full min-w-0 rounded-xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <div className="harbor-poster relative aspect-[16/9] overflow-hidden rounded-xl bg-elevated shadow-[0_2px_8px_-2px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)] will-change-transform [transform:translate3d(0,0,0)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] group-hover:scale-[1.02]">
           <div className="absolute inset-0 bg-gradient-to-br from-raised via-elevated to-surface" />
           {src && (
-            <img
+            <CatalogArtworkImage
               key={src}
               src={src}
               alt=""
@@ -1063,7 +1084,7 @@ export const ContinueCard = memo(function ContinueCard({
           )}
           {logo && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
-              <img
+              <CatalogArtworkImage
                 src={logo}
                 alt=""
                 loading="lazy"

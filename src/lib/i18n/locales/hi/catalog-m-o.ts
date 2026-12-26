@@ -758,7 +758,7 @@ const catalogMO: Record<string, string> = {
     "कोई सबटाइटल नहीं मिला। ऊपर कोई दूसरा शीर्षक आज़माएँ या सीज़न और एपिसोड बदलें।",
   "No such captain": "ऐसा कोई कैप्टन नहीं",
   "No tabs selected": "कोई टैब चुना नहीं गया",
-  "No telemetry, no servers, no bundled keys.": "न टेलीमेट्री, न सर्वर, न ही साथ में दी गई कुंजियाँ।",
+  "You choose your sources. No bundled keys.": "अपने स्रोत आप चुनते हैं। साथ में कोई कुंजी नहीं दी गई।",
   "No themes match your filter.": "आपके फ़िल्टर से कोई थीम मेल नहीं खाती।",
   "No themes match your search.": "आपकी खोज से मेल खाती कोई थीम नहीं है।",
   "No themes to share yet": "अभी शेयर करने के लिए कोई थीम नहीं है",
@@ -832,7 +832,6 @@ const catalogMO: Record<string, string> = {
   "Not out yet": "अभी रिलीज़ नहीं हुआ",
   "Not provided": "दिया नहीं गया",
   "Not quit without long notice": "लंबा नोटिस दिए बिना नौकरी न छोड़ें",
-  "Not rated": "रेटिंग नहीं दी गई",
   "Not right?": "सही नहीं है?",
   "Not running": "चल नहीं रहा है",
   "Not set": "सेट नहीं है",
@@ -908,9 +907,9 @@ const catalogMO: Record<string, string> = {
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.":
     "भेजने के लिए कुछ नहीं है। वॉचलिस्ट के सभी {n} आइटम ऐनिमे हैं, जिन्हें Trakt ट्रैक नहीं कर सकता।",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#few":
-    "भेजने के लिए कुछ नहीं है। वॉचलिस्ट के सभी {n} आइटम ऐनिमे हैं, जिन्हें Trakt ट्रैक नहीं कर सकता।#few",
+    "भेजने के लिए कुछ नहीं है। वॉचलिस्ट के सभी {n} आइटम ऐनिमे हैं, जिन्हें Trakt ट्रैक नहीं कर सकता।",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#one":
-    "भेजने के लिए कुछ नहीं है। वॉचलिस्ट का {n} आइटम ऐनिमे है, जिसे Trakt ट्रैक नहीं कर सकता।#one",
+    "भेजने के लिए कुछ नहीं है। वॉचलिस्ट का {n} आइटम ऐनिमे है, जिसे Trakt ट्रैक नहीं कर सकता।",
   "Nothing to set up": "सेट अप करने के लिए कुछ नहीं है",
   "Nothing to show for this person.": "इस व्यक्ति के लिए दिखाने को कुछ नहीं है।",
   "Nothing to show here right now.": "अभी यहाँ दिखाने के लिए कुछ नहीं है।",
@@ -1174,7 +1173,6 @@ const catalogMO: Record<string, string> = {
   "Open manga details": "मंगा की जानकारी खोलें",
   "Open on AniList": "AniList पर खोलें",
   "Open on IMDb": "IMDb पर खोलें",
-  "Open on Letterboxd": "Letterboxd पर खोलें",
   "Open on Trakt": "Trakt पर खोलें",
   "Open on computer": "कंप्यूटर पर खोलें",
   "Open or close the episode panel.": "एपिसोड पैनल खोलें या बंद करें।",

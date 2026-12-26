@@ -1,3 +1,4 @@
+import type { Settings } from "./settings/types";
 import { kawaiiCss } from "./theme-kawaii";
 import auroraPreview from "@/assets/theme-previews/aurora.png";
 import crunchPreview from "@/assets/theme-previews/crunchy.png";
@@ -655,7 +656,7 @@ aside[data-harbor-sidebar] > div:last-child .bg-elevated/50 {
 main {
   background-color: transparent !important;
 }
-main.absolute.inset-0 {
+html:not([data-big-picture]) main.absolute.inset-0 {
   background-color: var(--color-canvas) !important;
 }
 .flex.flex-col.gap-5 > .flex > .flex > h3.truncate.font-medium.tracking-tight,
@@ -832,14 +833,17 @@ main.absolute .border-b {
   -webkit-backdrop-filter: blur(20px) saturate(130%) !important;
   box-shadow: 0 1.5em 3em rgba(0, 0, 0, 0.45) !important;
 }
-/* Dialogs and portalled menus need opaque content, unlike decorative cards. */
+/* Dialogs and portalled menus need opaque content, unlike decorative cards. A dialog
+   that covers the screen is the dimmed backdrop, so its panel is painted instead. */
 .modal-panel,
 .modal-panel.bg-surface,
 .modal-panel.bg-elevated,
-[role="dialog"][aria-modal="true"],
-[role="dialog"][aria-modal="true"].bg-surface,
-[role="dialog"][aria-modal="true"].bg-elevated,
-[role="alertdialog"],
+[role="dialog"][aria-modal="true"]:not(.inset-0),
+[role="dialog"][aria-modal="true"].inset-0 > .bg-surface:not(button):not(.rounded-full),
+[role="dialog"][aria-modal="true"].inset-0 > .bg-elevated:not(button):not(.rounded-full),
+[role="alertdialog"]:not(.inset-0),
+[role="alertdialog"].inset-0 > .bg-surface:not(button):not(.rounded-full),
+[role="alertdialog"].inset-0 > .bg-elevated:not(button):not(.rounded-full),
 [role="alertdialog"].bg-surface:not(button),
 [role="alertdialog"].bg-elevated:not(button),
 [data-dropdown-menu],
@@ -1214,6 +1218,7 @@ function buildElegantFinJs(): string {
       }
     }
   });
+  var opener = null;
   function gamesWorkspaceActive() {
     if (!sidebar) return false;
     var shell = sidebar.closest("[data-harbor-shell]");
@@ -1232,6 +1237,12 @@ function buildElegantFinJs(): string {
     if (sidebar) sidebar.inert = hidden || (!collapsed && !open && !gamesNavigationOpen());
     var menu = document.getElementById("ef-menu");
     if (menu) menu.setAttribute("aria-expanded", String(open && !hidden && !collapsed));
+    // Over the page the drawer keeps a remote's focus, and Back closes it.
+    var overlay = open && !hidden && !collapsed;
+    if (sidebar) ["data-back-layer", "data-tv-focus-scope"].forEach(function (name) {
+      if (overlay) sidebar.setAttribute(name, "");
+      else sidebar.removeAttribute(name);
+    });
   }
   function setOpen(open) {
     if (open === undefined) open = !root.classList.contains("ef-drawer-open");
@@ -1269,6 +1280,7 @@ function buildElegantFinJs(): string {
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.closest("#ef-menu")) {
+      opener = t.closest("#ef-menu");
       setOpen();
       return;
     }
@@ -1296,6 +1308,7 @@ function buildElegantFinJs(): string {
         var expand = sidebar.querySelector("[data-harbor-sidebar-toggle]");
         if (expand) expand.click();
       }
+      opener = t.closest("#ef-profile");
       setOpen(!opened);
       return;
     }
@@ -1307,9 +1320,11 @@ function buildElegantFinJs(): string {
   function onKey(e) {
     if (e.key !== "Escape") return;
     var restoreFocus = sidebar && sidebar.getAttribute("data-collapsed") !== "true" && sidebar.contains(document.activeElement);
+    var wasOverlay = sidebar && sidebar.hasAttribute("data-back-layer");
     setOpen(false);
-    var menu = document.getElementById("ef-menu");
-    if (restoreFocus && menu) menu.focus({ preventScroll: true });
+    if (wasOverlay) e.preventDefault();
+    var back = opener && opener.isConnected ? opener : document.getElementById("ef-menu");
+    if (restoreFocus && back) back.focus({ preventScroll: true });
   }
   function tick() {
     syncSidebar();
@@ -1370,7 +1385,11 @@ function buildElegantFinJs(): string {
     observer.disconnect();
     factObserver.disconnect();
     for (var i = 0; i < facts.length; i++) root.classList.remove(facts[i][0]);
-    if (sidebar) sidebar.inert = originalInert;
+    if (sidebar) {
+      sidebar.inert = originalInert;
+      sidebar.removeAttribute("data-back-layer");
+      sidebar.removeAttribute("data-tv-focus-scope");
+    }
     root.classList.remove("ef-drawer-open");
     document.removeEventListener("click", onClick, true);
     window.removeEventListener("keydown", onKey);
@@ -2052,6 +2071,18 @@ export function getThemeById(id: string): ThemePreset | null {
   return null;
 }
 
+/** Theme CSS and scripts can change card geometry independently of the preset. */
+export function usesBuiltInStyles(
+  settings: Pick<Settings, "customCss" | "customJs" | "customHtml" | "theme">,
+): boolean {
+  return (
+    !settings.customCss &&
+    !settings.customJs &&
+    !settings.customHtml &&
+    Object.hasOwn(THEME_PRESETS, settings.theme.preset)
+  );
+}
+
 export function isKnownPreset(id: string): boolean {
   return getThemeById(id) !== null;
 }
@@ -2088,10 +2119,17 @@ export function resolveTokens(theme: ThemeSettings): Record<string, string> {
   return THEME_PRESETS["cool-grey"].tokens;
 }
 
-export function isLightColor(value: string | undefined): boolean {
+function channel(value: number): number {
+  const scaled = value / 255;
+  return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+}
+
+export function relativeLuminance(color: { r: number; g: number; b: number }): number {
+  return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+}
+
+function parseRgb(value: string | undefined) {
   const s = (value ?? "").trim();
-  const oklch = /^oklch\(\s*([\d.]+)(%?)/i.exec(s);
-  if (oklch) return (oklch[2] ? Number(oklch[1]) / 100 : Number(oklch[1])) > 0.55;
   const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(s);
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
   let r: number;
@@ -2107,9 +2145,56 @@ export function isLightColor(value: string | undefined): boolean {
     g = parseInt(h.slice(2, 4), 16);
     b = parseInt(h.slice(4, 6), 16);
   } else {
-    return false;
+    return;
   }
+  return { r, g, b };
+}
+
+export function isLightColor(value: string | undefined): boolean {
+  const oklch = /^oklch\(\s*([\d.]+)(%?)/i.exec((value ?? "").trim());
+  if (oklch) return (oklch[2] ? Number(oklch[1]) / 100 : Number(oklch[1])) > 0.55;
+  const rgb = parseRgb(value);
+  if (!rgb) return false;
+  const { r, g, b } = rgb;
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.55;
+}
+
+/**
+ * The accent as words on the page. A dark accent (purple on black) is fine for a button but can't
+ * be read as text, so it is mixed towards the text colour until it reaches 4.5:1. Undefined when
+ * the accent already does.
+ */
+export function legibleAccent(tokens: Record<string, string>): string | undefined {
+  const accent = parseRgb(tokens["--color-accent"]);
+  const canvas = parseRgb(tokens["--color-canvas"]);
+  const ink = parseRgb(tokens["--color-ink"]);
+  if (!accent || !canvas || !ink) return undefined;
+  const page = relativeLuminance(canvas);
+  for (let step = 0; step <= 8; step++) {
+    const mix = (from: number, to: number) => Math.round(from + ((to - from) * step) / 10);
+    const color = { r: mix(accent.r, ink.r), g: mix(accent.g, ink.g), b: mix(accent.b, ink.b) };
+    const text = relativeLuminance(color);
+    const contrast = (Math.max(text, page) + 0.05) / (Math.min(text, page) + 0.05);
+    if (contrast >= 4.5 || step === 8) {
+      return step === 0 ? undefined : `rgb(${color.r} ${color.g} ${color.b})`;
+    }
+  }
+  return undefined;
+}
+
+let themeLayout: ThemeLayout = "sidebar";
+let themeAccent: { legible?: string; ownStyle: boolean; ownScript: boolean } | undefined;
+
+/** The phone layout has its own navigation, so a theme's rail or dock must not reserve room for one. */
+export function syncThemeLayout(): void {
+  const root = document.documentElement;
+  const phone = root.hasAttribute("data-harbor-phone-layout");
+  root.dataset.themeLayout = phone ? "sidebar" : themeLayout;
+  // A theme that picks its accent in its own code would no longer match the colour worked out from
+  // its file. Scripts don't run on the phone layout.
+  const own = themeAccent?.ownStyle || (themeAccent?.ownScript && !phone);
+  if (themeAccent?.legible && !own) root.style.setProperty("--accent-legible", themeAccent.legible);
+  else root.style.removeProperty("--accent-legible");
 }
 
 export function applyTheme(theme: ThemeSettings): void {
@@ -2133,10 +2218,28 @@ export function applyTheme(theme: ThemeSettings): void {
     root.style.setProperty("--font-display", pair.display);
     root.style.setProperty("--font-sans", pair.sans);
   }
-  const layout: ThemeLayout = preset?.layout ?? "sidebar";
+  // The colours above are set on the element itself, so only !important in a theme wins over them.
+  themeAccent = {
+    legible: legibleAccent(tokens),
+    ownStyle: Array.from(
+      (preset?.css ?? "").matchAll(
+        /(?::root|html)[^\s{}]*\s*\{[^}]*?--color-accent:([^;!}]+)!important/g,
+      ),
+      (match) => match[1].trim().toLowerCase(),
+    ).some((value) => value !== tokens["--color-accent"]?.toLowerCase()),
+    ownScript: !!preset?.js,
+  };
+  themeLayout = preset?.layout ?? "sidebar";
   const cardStyle: ThemeCardStyle = preset?.cardStyle ?? "flat";
   const buttonStyle: ThemeButtonStyle = preset?.buttonStyle ?? "flat";
-  root.dataset.themeLayout = layout;
+  const accent = tokens["--color-accent"];
+  const rgb = parseRgb(accent);
+  // Black reaches 4.5:1 at luminance 0.175. Forest's light OKLCH accent
+  // is converted to RGB by the older-browser build.
+  const darkText = rgb ? relativeLuminance(rgb) >= 0.175 : isLightColor(accent);
+  root.dataset.themePrimary =
+    tokens === THEME_PRESETS["cool-grey"].tokens ? "default" : darkText ? "black" : "white";
+  syncThemeLayout();
   root.dataset.themeCard = cardStyle;
   root.dataset.themeButton = buttonStyle;
   root.dataset.themeBokeh = preset?.bokeh ? "on" : "off";

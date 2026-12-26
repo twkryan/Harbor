@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { setItemWithRecovery, freeStorageSpace } from "@/lib/storage-recovery";
+import { setItemWithRecovery } from "@/lib/storage-recovery";
 import { durableSetItem } from "@/lib/durable-store";
 import {
   mirrorMembershipSnapshot,
@@ -268,8 +268,7 @@ function write(collections: Collection[]): void {
   const key = activeCollectionsKey();
   const payload = JSON.stringify(collections);
   const savedAt = Date.now();
-  const ok = setItemWithRecovery(key, payload);
-  const persisted = ok ? true : (freeStorageSpace(), setItemWithRecovery(key, payload));
+  const persisted = setItemWithRecovery(key, payload);
   if (persisted) {
     memoryFallback = null;
   } else {
@@ -281,6 +280,17 @@ function write(collections: Collection[]): void {
   mirrorMembershipSnapshot(key, collections, savedAt, persisted);
   lastPersistedAt.set(key, savedAt);
   for (const s of subs) s();
+}
+
+/** Replaces the collections stored under a key with ones from the account. */
+export function replaceCollections(key: string, next: unknown[]): boolean {
+  if (memoryFallback) return false;
+  const savedAt = Date.now();
+  if (!setItemWithRecovery(key, JSON.stringify(next))) return false;
+  mirrorMembershipSnapshot(key, next, savedAt);
+  lastPersistedAt.set(key, savedAt);
+  for (const s of subs) s();
+  return true;
 }
 
 /** Adopt a newer IndexedDB snapshot after a restart or profile switch. */
@@ -350,6 +360,13 @@ export function createCollection(name: string): string | null {
   collections.push({ id, name: trimmed, items: [], createdAt: now, updatedAt: now });
   write(collections);
   return id;
+}
+
+/** Leaves no empty "Untitled collection" behind when the editor is closed without a change. */
+export function discardUntouchedCollection(id: string): void {
+  const collection = getCollection(id);
+  if (!collection || collection.items.length > 0) return;
+  if (collection.updatedAt === collection.createdAt) deleteCollection(id);
 }
 
 type CommunityCollectionSource = {

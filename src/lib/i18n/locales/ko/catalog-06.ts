@@ -687,7 +687,7 @@ const catalog06: Record<string, string> = {
     "자막을 찾지 못했습니다. 위에서 다른 제목을 선택하거나 시즌과 에피소드를 조정하세요.",
   "No such captain": "존재하지 않는 선장",
   "No tabs selected": "선택한 탭 없음",
-  "No telemetry, no servers, no bundled keys.": "원격 측정도, 서버도, 기본 제공 키도 없습니다.",
+  "You choose your sources. No bundled keys.": "소스는 직접 선택합니다. 기본 제공 키는 없습니다.",
   "No themes match your filter.": "필터와 일치하는 테마가 없습니다.",
   "No themes match your search.": "검색과 일치하는 테마가 없습니다.",
   "No themes to share yet": "아직 공유할 테마가 없습니다",
@@ -755,7 +755,6 @@ const catalog06: Record<string, string> = {
   "Not on this source": "이 소스에 없음",
   "Not out yet": "아직 공개 전",
   "Not provided": "제공되지 않음",
-  "Not rated": "평가 없음",
   "Not right?": "맞지 않나요?",
   "Not running": "실행 중이 아님",
   "Not set": "설정되지 않음",
@@ -832,9 +831,9 @@ const catalog06: Record<string, string> = {
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.":
     "보낼 항목이 없습니다. 관심 목록의 {n}개 항목이 모두 애니메이션이라 Trakt에서 추적할 수 없습니다.",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#few":
-    "보낼 항목이 없습니다. 관심 목록의 {n}개 항목이 모두 애니메이션이며 Trakt에서 추적할 수 없습니다.#few",
+    "보낼 항목이 없습니다. 관심 목록의 {n}개 항목이 모두 애니메이션이며 Trakt에서 추적할 수 없습니다.",
   "Nothing to send. All {n} watchlist items are anime, which Trakt can't track.#one":
-    "보낼 항목이 없습니다. 관심 목록의 {n}개 항목이 모두 애니메이션이며 Trakt에서 추적할 수 없습니다.#one",
+    "보낼 항목이 없습니다. 관심 목록의 {n}개 항목이 모두 애니메이션이며 Trakt에서 추적할 수 없습니다.",
   "Nothing to set up": "설정할 항목 없음",
   "Nothing to show for this person.": "이 인물에 대해 표시할 항목이 없습니다.",
   "Nothing to show here right now.": "지금은 표시할 항목이 없습니다.",

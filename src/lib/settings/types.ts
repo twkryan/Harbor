@@ -66,18 +66,11 @@ export type SecondaryProfilePrivileges = {
 
 export type ContentCategory = "anime" | "sports" | "adult";
 
-export type ContentFilters = Record<ContentCategory, boolean>;
+export type ContentFilters = Record<ContentCategory, boolean> & { unifiedAdult?: boolean };
 
 export type LetterboxdSettings = {
   enabled: boolean;
-  mode: "public" | "full";
   username: string;
-  encodedConfig: string;
-  selectedCatalogs: string[];
-  hiddenCatalogs: string[];
-  catalogOrder: string[];
-  showRatingsOnPosters: boolean;
-  listRefs: Array<{ id: string; name: string; owner?: string; filmCount?: number }>;
 };
 
 export interface SimklGranularFilters {
@@ -101,6 +94,10 @@ export type CardAwardDisplay = "tabs" | "badge" | "none";
 export type StreamPriorityEntry = { key: string; name: string };
 
 export type ScreensaverMediaKind = "image" | "gif" | "video";
+
+export const SCREENSAVER_ROTATION_OPTIONS = [0, 15, 30, 60, 180, 300, 600, 900] as const;
+
+export type ScreensaverRotationSec = (typeof SCREENSAVER_ROTATION_OPTIONS)[number];
 
 export type ScreensaverMedia = {
   id: string;
@@ -161,6 +158,8 @@ export type Settings = {
   playerVolumeSfx: boolean;
   blurComments: boolean;
   blurEpisodes: boolean;
+  /** Whether the keys for artwork, ratings and subtitles follow the Harbor account. */
+  syncApiKeys: boolean;
   tmdbKey: string;
   omdbKey: string;
   rpdbKey: string;
@@ -233,6 +232,7 @@ export type Settings = {
   harborCursorScale: number;
   serveWebUi: boolean;
   remoteControlEnabled: boolean;
+  androidBackground: boolean;
   controllerSupportEnabled: boolean;
   controllerBackgroundInput: boolean;
   controllerDeadzone: number;
@@ -259,9 +259,14 @@ export type Settings = {
   navIconAnimations: boolean;
   bigPicturePlayerUi: "tenFoot" | "desktop";
   screensaver: boolean;
-  screensaverStyle: "ambient" | "catBoat" | "halloween" | "custom";
+  screensaverStyle: "ambient" | "catBoat" | "halloween" | "custom" | "dark";
   screensaverMedia: ScreensaverMedia[];
   screensaverMediaId: string | null;
+  /** Seconds between custom screensaver media; 0 keeps the selected item fixed. */
+  screensaverRotationSec: ScreensaverRotationSec;
+  screensaverShuffle: boolean;
+  screensaverCustomClock: boolean;
+  screensaverDarkClock: boolean;
   screensaverDelayMin: number;
   resumePrompt: boolean;
   resumePlayback: boolean;
@@ -328,7 +333,6 @@ export type Settings = {
   traktExpiresAt: number;
   traktUsername: string | null;
   streaming: Record<StreamingService, boolean>;
-  showAdultAddons: boolean;
   togetherRelayUrl: string;
   togetherCfToken: string;
   togetherCfAccountId: string;
@@ -354,7 +358,7 @@ export type Settings = {
   discordShowPartyJoin: boolean;
   discordMusicPresence: boolean;
   discordHideMusicWhenPaused: boolean;
-  /** Add the Harbor website button to the Discord card. */
+  /** Add the Get Harbor button to the Discord card. */
   discordShowWebsiteButton: boolean;
   /** Site the Discord card's buttons open. */
   discordLinkSite: "imdb" | "simkl" | "tmdb";
@@ -402,6 +406,7 @@ export type Settings = {
   /** Last explicit switch-on time; allows retrying a manually canceled episode. */
   autoPreDownloadNextEpisodeEnabledAt: number;
   playerHdrToSdr: boolean;
+  _phoneHdrV1?: boolean;
   playerLinuxEmbeddedHdr: boolean;
   playerRtxHdr: boolean;
   playerRtxVsr: boolean;
@@ -507,6 +512,7 @@ export type Settings = {
   subSecondaryPlacement: "top" | "bottom";
   subSecondaryScale: number;
   subtitleAutoSync: boolean;
+  _autoSyncOnV1: boolean;
   autoSyncApplyStructural: boolean;
   autoSyncDrift: boolean;
   subtitleAutoSyncAsr: boolean;
@@ -587,6 +593,7 @@ export type Settings = {
   playerD3d11Flip: boolean;
   /** One-time reset of the old default-on compatibility mode. */
   _lineFreeOptInV1: boolean;
+  _networkSwitchesV1: boolean;
   mpvExtraOptions: string;
   mpvInputConf: string;
   customGlslShaders: CustomFileItem[];
@@ -620,7 +627,6 @@ export type Settings = {
   speedDownStep: number;
   speedUpStep: number;
   shareWatchPresence: boolean;
-  playerHdrOpaqueWindow: boolean;
   playerEscExitsFullscreen: boolean;
   playerConfirmLeave: boolean;
   tvNavigation: boolean;
@@ -645,14 +651,6 @@ export type Settings = {
    * every desktop window a crop margin it never had.
    */
   bigPictureOverscan: number | null;
-  playerHdrStage: "auto" | "off" | "always";
-  /**
-   * Windows: the HDR choice "Automatic, match the display". True HDR while
-   * the display the video is on has HDR turned on, tone mapping while it has
-   * not. Only counts with playerHdrToSdr and playerHdrOpaqueWindow off; see
-   * src/lib/player/hdr-mode.ts.
-   */
-  playerHdrAuto: boolean;
   opensubtitlesApiKey: string;
   wyzieApiKey: string;
   theIntroDbKey: string;
@@ -704,6 +702,8 @@ export type Settings = {
   /** Dismissing a CW card also deletes its saved playback progress on connected providers. */
   cwClearProviderProgress: boolean;
   showPlaylistsTab: boolean;
+  /** Section ids for the phone bar and then its More menu. Empty keeps the default bar. */
+  phoneNavOrder: string[];
   skipProfileScreen: boolean;
   profilePromptInterval: "launch" | "15m" | "30m" | "never";
   defaultProfileId: string;
@@ -971,6 +971,8 @@ export type Settings = {
   pauseListStatusOnPause: boolean;
   translateTitles: boolean;
   translateDescriptions: boolean;
+  /** Machine-translate titles and descriptions that have no translation. */
+  translateMissingText: boolean;
   letterboxd: LetterboxdSettings;
   adSkipEnabled: boolean;
   adReportAlwaysShow: boolean;

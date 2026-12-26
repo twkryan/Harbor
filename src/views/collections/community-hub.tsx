@@ -24,6 +24,7 @@ import type { MetaType } from "@/lib/cinemeta";
 import {
   MAX_COLLECTIONS,
   createCollection,
+  discardUntouchedCollection,
   readCollections,
   saveCommunityCollectionWithResult,
   useCollections,
@@ -39,6 +40,7 @@ import { useCommunityCollections } from "./use-community-collections";
 import { MetaContextButton } from "@/components/context-menu/meta-context-button";
 import { useContextTarget } from "@/lib/context-menu";
 import { captureMembershipProfile, isMembershipProfileCurrent } from "@/lib/membership-operations";
+import { useSectionBack } from "@/lib/section-back";
 import { copyText } from "@/components/player/copy-link-button";
 import { membershipFailureMessage } from "@/lib/membership-actions";
 
@@ -57,7 +59,11 @@ export function CommunityCollectionsView({ active }: { active: boolean }) {
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setScreen(next);
   };
-  const back = () => setScreen({ kind: "grid" });
+  const back = () => {
+    if (screen.kind === "editor") discardUntouchedCollection(screen.id);
+    setScreen({ kind: "grid" });
+  };
+  useSectionBack(back, active && screen.kind !== "grid", true);
   useEffect(() => {
     if (!active || screen.kind !== "grid" || !returnFocus.current) return;
     const frame = requestAnimationFrame(() => {
@@ -198,6 +204,7 @@ function HubGrid({
             <EmptyCollections onCreate={create} />
           ) : (
             <div
+              data-css-artwork="collections"
               className="grid gap-5"
               style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
             >
@@ -238,6 +245,7 @@ function HubGrid({
             <CommunityEmpty />
           ) : community.length > 0 ? (
             <div
+              data-css-artwork="collections"
               className="grid gap-5"
               style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
             >
@@ -379,6 +387,7 @@ function CommunityCard({
         ref={contextRef}
         type="button"
         onClick={() => onOpen(collection)}
+        data-collection-card
         className="relative block aspect-[16/9] w-full overflow-hidden rounded-2xl border border-edge-soft text-start shadow-[0_6px_22px_-14px_rgba(0,0,0,0.6)] transition-[border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-edge"
         style={cover ? undefined : { background: posterPlate(collection.id + collection.name) }}
       >
