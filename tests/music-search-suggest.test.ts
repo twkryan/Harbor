@@ -13,7 +13,7 @@ test("a playlist suggestion shows its title, curator and cover and opens the ori
     "@/lib/music/search-artists": {},
     "@/lib/music/search-normalize": {},
     "@/lib/music/search-ranking": {},
-    "@/lib/i18n": {},
+    "@/lib/i18n": { useT: () => (key: string) => key },
     "./music-billboard-rank": {},
     "./music-search-audience": {},
   });
