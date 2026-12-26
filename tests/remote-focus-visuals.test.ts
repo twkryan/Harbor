@@ -1,13 +1,14 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import test from "node:test";
 import "./helpers/picker-dom.tsx";
 import { moveFocus } from "../src/lib/keyboard-navigation.ts";
 
+Object.assign(globalThis, {
+  HTMLTextAreaElement: window.HTMLTextAreaElement,
+  HTMLInputElement: window.HTMLInputElement,
+});
+
 test("phone focus preserves hero positioning and highlights artwork and accent actions", () => {
-  Object.assign(globalThis, {
-    HTMLTextAreaElement: window.HTMLTextAreaElement,
-    HTMLInputElement: window.HTMLInputElement,
-  });
   const row = document.createElement("div");
   row.innerHTML = `
     <style>.arrow { position: absolute; }</style>
@@ -46,3 +47,38 @@ test("phone focus preserves hero positioning and highlights artwork and accent a
     delete document.documentElement.dataset.inputModality;
   }
 });
+
+for (const scenario of ["hero", "floating", "restored"]) {
+  test(`phone keeps a visible ring on the ${scenario} target with TV keys off`, (t) => {
+    t.mock.method(window, "scrollTo", () => {});
+    const layer = document.createElement("div");
+    layer.className = "harbor-layer-active";
+    if (scenario === "hero") layer.setAttribute("data-tv-hero-zone", "");
+    document.body.append(layer);
+    const [first, second, last] = [0, 1, 2].map((i) => {
+      const button = document.createElement("button");
+      const rect = new window.DOMRect(100, 120 + i * 100, 80, 40);
+      button.getBoundingClientRect = () => rect;
+      button.getClientRects = () => [rect] as unknown as DOMRectList;
+      button.scrollIntoView = () => {};
+      layer.append(button);
+      return button;
+    });
+    try {
+      if (scenario === "floating") second.style.position = "fixed";
+      if (scenario !== "restored") last.remove();
+      first.focus();
+      moveFocus("down", false, true);
+      assert.equal(document.activeElement, second);
+      if (scenario === "restored") {
+        second.remove();
+        moveFocus("down", false, true);
+        assert.equal(document.activeElement, last);
+      }
+      assert.equal((scenario === "restored" ? last : second).dataset.tvFocused, "true");
+    } finally {
+      layer.remove();
+      delete document.documentElement.dataset.inputModality;
+    }
+  });
+}
