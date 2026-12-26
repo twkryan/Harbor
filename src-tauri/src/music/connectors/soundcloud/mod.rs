@@ -14,7 +14,7 @@ use async_trait::async_trait;
 
 const PLAYLIST_LIMIT: usize = 100;
 const TOP_TRACKS: usize = 20;
-const TYPED_LIMIT: usize = 12;
+const ARTIST_SEARCH_LIMIT: usize = 12;
 
 pub struct SoundCloudConnector {
     health: HealthCell,
@@ -154,11 +154,10 @@ async fn tracks_matching(query: &str, limit: usize) -> Result<Vec<MusicTrack>, S
 }
 
 async fn typed_search(query: &str, limit: usize) -> Result<MusicSearchResults, String> {
-    let side = limit.min(TYPED_LIMIT);
     let (found, users, playlists) = tokio::join!(
         fetch::search_tracks(query, limit),
-        fetch::search_users(query, side),
-        fetch::search_playlists(query, side),
+        fetch::search_users(query, limit.min(ARTIST_SEARCH_LIMIT)),
+        fetch::search_playlists(query, limit),
     );
     let mut tracks = parse::to_music_tracks(&found?);
     tracks.truncate(limit);
