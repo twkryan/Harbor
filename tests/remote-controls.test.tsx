@@ -28,6 +28,12 @@ const hook = registerHooks({
       if (url.endsWith("/mobile/" + name + ".tsx"))
         return { format: "module", shortCircuit: true, source };
     }
+    if (url.endsWith("/remote/music-session.ts"))
+      return {
+        format: "module",
+        shortCircuit: true,
+        source: "export const buildRemoteMusicState=()=>null, dispatchMusicCommand=()=>{}",
+      };
     if (url.endsWith("/remote/library-commands.ts"))
       return {
         format: "module",
@@ -44,6 +50,7 @@ const { commands } = (await import("../src/views/mobile/mobile-remote.tsx")) as 
   commands: Parameters<typeof dispatchRemoteCommand>[0][];
 };
 const { RemoteApp } = await import("../src/views/remote-app.tsx");
+const { controlRemote, releaseRemote } = await import("../src/lib/devices/remote-host.ts");
 hook.deregister();
 
 Object.assign(globalThis, {
@@ -312,6 +319,18 @@ test("select activates a navigation-only text field in one press", async () => {
     assert.equal(field.hasAttribute("data-remote-text-active"), true);
   } finally {
     field.remove();
+  }
+});
+
+test("a paired app owns its pointer until that device is released", async () => {
+  try {
+    await controlRemote(-1, { action: "pointer", phase: "show" });
+    releaseRemote(-2);
+    assert.ok(document.querySelector("[data-remote-pointer]"));
+    await controlRemote(-1, "release");
+    assert.equal(document.querySelector("[data-remote-pointer]"), null);
+  } finally {
+    releaseRemote(-1);
   }
 });
 
