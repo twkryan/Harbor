@@ -44,6 +44,7 @@ import {
 import { useReaderBackground } from "./reader-background";
 import { readerBackgroundStyle } from "@/components/reader-background/use-reader-background";
 import { useT } from "@/lib/i18n";
+import { useStateOf } from "@/lib/use-state-of";
 import { copyText } from "@/lib/clipboard-text";
 import type { EBookChapter, EBookChapterContent } from "@/lib/ebook/providers";
 import { ebookTextIdentity } from "@/lib/ebook/chapter-locations";
@@ -87,6 +88,7 @@ import {
 
 type Props = {
   profile: string;
+  openedBy: string;
   bookId: string;
   bookTitle: string;
   bookCover?: string;
@@ -648,6 +650,7 @@ export function PdfPageView({
 
 export function HarborReader({
   profile,
+  openedBy,
   bookId,
   bookTitle,
   bookCover,
@@ -783,7 +786,8 @@ export function HarborReader({
   const onScrollPage = (page: number, count: number) => {
     setScrollPage(page);
     setScrollCount(count);
-    if (!pdfSource) return;
+    if (!pdfSource || (!isTheirs() && page === scrollPage)) return;
+    turned.current = { profile, progressId };
     const item = pdfChapters.get(page);
     const index = item ? bookChapters.findIndex((value) => value.id === item.id) : -1;
     saveEBookResume(profile, bookId, {
@@ -818,10 +822,17 @@ export function HarborReader({
   const [pdfChromeManuallyHidden, setPdfChromeManuallyHidden] = useState(false);
   const chromeVisible = chrome && !(pdfPage && pdfChromeManuallyHidden);
   const pdfTap = useRef<{ id: number; x: number; y: number } | null>(null);
-  const [bookmarks, setBookmarks] = useState(() => loadEBookBookmarks(profile, bookId));
-  const [annotations, setAnnotations] = useState(() => loadEBookAnnotations(profile, bookId));
-  const [selection, setSelection] = useState<ReaderSelection | null>(null);
-  const [editing, setEditing] = useState<EBookAnnotation | null>(null);
+  const theirs = useMemo(
+    () => ({
+      bookmarks: loadEBookBookmarks(profile, bookId),
+      annotations: loadEBookAnnotations(profile, bookId),
+    }),
+    [profile, bookId],
+  );
+  const [bookmarks, setBookmarks] = useStateOf(profile, theirs.bookmarks);
+  const [annotations, setAnnotations] = useStateOf(profile, theirs.annotations);
+  const [selection, setSelection] = useStateOf<ReaderSelection | null>(profile, null);
+  const [editing, setEditing] = useStateOf<EBookAnnotation | null>(profile, null);
   const [trace, setTrace] = useState<{
     top: number;
     left: number;
@@ -852,6 +863,13 @@ export function HarborReader({
   const flipGeneration = useRef(0);
   const [flipPage, setFlipPage] = useState(0);
   const progressId = `${chapter.id}:harbor`;
+  // Who turned to the page that is open, and in which chapter. It stays open for somebody else, and
+  // is theirs once they turn one themselves or open another chapter.
+  const turned = useRef({ profile: openedBy, progressId });
+  const isTheirs = useCallback(
+    () => turned.current.profile === profile || turned.current.progressId !== progressId,
+    [profile, progressId],
+  );
   const textIdentity = useMemo(() => ebookTextIdentity(readerText), [readerText]);
   const paragraphs = useMemo(
     () =>
@@ -888,6 +906,7 @@ export function HarborReader({
       const bookProgress = Math.round(
         ((chapterIndex + chapterProgress / 100) / bookChapters.length) * 100,
       );
+      turned.current = { profile, progressId };
       saveEBookProgress(profile, bookId, progressId, safeLine);
       saveEBookResume(profile, bookId, {
         chapterId: chapter.id,
@@ -914,6 +933,11 @@ export function HarborReader({
       readingMode,
     ],
   );
+  const lineToOpen = useRef((): number => 0);
+  lineToOpen.current = () =>
+    isTheirs() || tracedLine.current < 0
+      ? loadEBookProgress(profile, bookId, progressId)
+      : tracedLine.current;
   const colors = paper[prefs.background];
   const effectiveDirection =
     prefs.direction === "auto" ? textDirection(readerText, direction) : prefs.direction;
@@ -1036,8 +1060,9 @@ export function HarborReader({
       };
     }
     const active = flipPagesRef.current;
-    const saved = loadEBookProgress(profile, bookId, progressId);
-    const targetParagraph = active.urls.length ? Math.max(0, tracedLine.current) : saved;
+    const targetParagraph = active.urls.length
+      ? Math.max(0, tracedLine.current)
+      : lineToOpen.current();
     const timer = window.setTimeout(
       () => {
         void createEBookFlipPages({
@@ -1094,7 +1119,6 @@ export function HarborReader({
     prefs.lineHeight,
     pdfPage,
     readingMode,
-    profile,
     progressId,
     readerText,
     readerTitle,
@@ -1307,14 +1331,14 @@ export function HarborReader({
 
   useEffect(() => {
     if (readingMode === "continuous") return;
-    const saved = loadEBookProgress(profile, bookId, progressId);
+    const line = lineToOpen.current();
     const timer = window.setTimeout(() => {
-      goTo(saved);
-      persistReadingPosition(saved);
+      goTo(line);
+      if (isTheirs()) persistReadingPosition(line);
       updateTrace();
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [bookId, goTo, persistReadingPosition, profile, progressId, readingMode, updateTrace]);
+  }, [bookId, goTo, isTheirs, persistReadingPosition, readingMode, updateTrace]);
 
   useEffect(() => {
     const root = scroller.current;
@@ -2270,8 +2294,9 @@ export function HarborReader({
                   onError={() => {
                     if (flipLayersRef.current.at(-1)?.id === layer.id) setFlipFailed(true);
                   }}
-                  onProgress={(page) => {
+                  onProgress={(page, spread) => {
                     if (activeFlipLayerIdRef.current !== layer.id) return;
+                    if (!isTheirs() && spread.split("-").includes(String(flipPage + 1))) return;
                     const paragraph = layer.pages.paragraphStarts[page] ?? 0;
                     setFlipPage(page);
                     setCurrent(paragraph);

@@ -1,5 +1,14 @@
 const androidConnect: Record<string, string> = {
+  "tvSetup.encrypted": "Kết nối được mã hóa. Điện thoại cần có Internet.",
+  "tvSetup.enter": "Nhập mã hiển thị trên TV",
+  "tvSetup.offline": "Không thể kết nối với Harbor. Đang thử lại…",
   "devices.external": "Máy chủ phát trực tuyến bên ngoài",
+  "devices.processingIntro":
+    "Máy tính đã ghép đôi có thể chỉnh hình ảnh và áp dụng bộ đổ bóng trước khi gửi video đến TV.",
+  "devices.processingPair": "Chưa ghép đôi máy tính nào. Hãy ghép đôi trong mục “{devices}”.",
+  "devices.processingSharing": "Trên {name}, hãy bật “{setting}” trong Harbor.",
+  "devices.processingOffline":
+    "{name} đang ngoại tuyến. Hãy mở Harbor trên máy tính đó và kiểm tra xem cả hai thiết bị có kết nối cùng mạng không.",
   "devices.useProcessing": "Dùng để xử lý",
   "devices.useP2p": "Dùng cho P2P",
   "devices.prefer": "Ưu tiên máy chủ đã chọn",

@@ -28,12 +28,15 @@ import { PickCard } from "@/components/pick-card";
 import { FeedShelf, FeedSurfaces } from "@/components/feed-shelf";
 import { Row, ScrollRootContext } from "@/components/row";
 import { AnimeRankCard } from "@/components/top-rank-card";
+import { HARBOR_CHART_MIN, HarborRankCard } from "@/themes/harbor/harbor-rank-card";
+import { harborRowShape } from "@/themes/harbor/row-shape";
+import { useHarborSpotlight, withSpotlight } from "@/themes/harbor/spotlight-row";
+import { useHarborRows } from "@/themes/harbor/use-harbor-rows";
 import { useAuth } from "@/lib/auth";
 import { anyProfileSharesStremioWith, useProfiles } from "@/lib/profiles";
 import {
   createAddonCatalogFetcher,
   isCollectionCatalog,
-  loadAddonRows,
   normalizeName,
   type AddonRow,
 } from "@/lib/addons";
@@ -42,6 +45,8 @@ import { uniqueWinnerFranchisesAcrossSources } from "@/lib/anime-awards";
 import { publishResumeStates } from "@/lib/hover-preview/store";
 import { PencilOutlineIcon } from "@/components/icons/pencil-outline";
 import { useT } from "@/lib/i18n";
+import { NothingCame } from "@/components/nothing-came";
+import { addonOnlyMetadata } from "@/lib/metadata-policy";
 import { useAnimeTopPicks } from "@/lib/use-anime-top-picks";
 import { useCrunchyrollAwardMetas } from "@/lib/use-crunchyroll-award-metas";
 import { useWatchHistoryRecommendations } from "@/lib/use-watch-history-recs";
@@ -72,8 +77,9 @@ import {
   RowSkeleton,
   SPECS,
   TOP_PICKS_KEY,
-  isAnimeRow,
 } from "./anime/anime-rows";
+import { useAnimeAddonRows } from "./anime/use-anime-addon-rows";
+import { animeCatalogRequest } from "@/lib/providers/anime-catalog-client";
 import { awardKey, cleanMeta, filterSpecRows } from "./anime/catalog-items";
 import { animeCwIdsVersion, subscribeAnimeCwIds } from "@/lib/anime-cw-ids";
 import { dedupeAnimeCw, warmCwAnimeIdentities } from "@/lib/cw-anime-identity";
@@ -86,11 +92,12 @@ import { useAnimeHeroSlides } from "./anime/use-anime-hero-slides";
 import { useAnnouncement } from "@/lib/announcements";
 import { AnnouncementHero } from "@/components/announcement-hero";
 import { useAnilistBrowseState } from "@/lib/use-anilist-top";
+import { useSectionBack } from "@/lib/section-back";
 import { useSettings } from "@/lib/settings";
 import { useCollectionRowsForPage } from "@/lib/page-collection-rows";
 import { useContentDrag } from "@/lib/window-drag";
 import { isAdultAnime } from "@/lib/addons-store/adult-filter";
-import { absorbCloudAnimeCw } from "@/lib/anime-cw-absorb";
+import { useAnimeLibrary } from "@/lib/use-anime-library";
 import {
   ANIME_CLOUD_ID,
   createCwScan,
@@ -98,7 +105,6 @@ import {
   isAnimeCwItem,
   isCwAdvanceSource,
   isCwMember,
-  library,
   type LibraryItem,
 } from "@/lib/stremio";
 import {
@@ -134,12 +140,14 @@ const AnimeBillboard = memo(function AnimeBillboard({
   hero,
   filters,
   topPicks,
+  picksEnded,
   picksTitle,
 }: {
   active: boolean;
   hero: HeroBuilt;
   filters: AnimeFilterOpts;
   topPicks: Meta[] | null;
+  picksEnded: boolean;
   picksTitle: string;
 }) {
   const heroSlides = useAnimeHeroSlides(hero.metas, filters, active);
@@ -147,6 +155,7 @@ const AnimeBillboard = memo(function AnimeBillboard({
     <AnimeHero
       slides={heroSlides}
       topPicks={topPicks}
+      picksEnded={picksEnded}
       picksTitle={picksTitle}
       trendingSource={(meta) =>
         hero.trending[meta.id] ?? heroSourceLabel((meta as { source?: string }).source)
@@ -158,16 +167,21 @@ const AnimeBillboard = memo(function AnimeBillboard({
 export function AnimeView({ active = true }: { active?: boolean }) {
   const t = useT();
   const { settings, update } = useSettings();
+  const harborRows = useHarborRows();
+  const chartRows = harborRows && harborRowShape({ ranked: true }) === "chart";
   const { activeProfile, profiles } = useProfiles();
   const hideSharedCw =
     settings.cwPerProfile && anyProfileSharesStremioWith(activeProfile, profiles);
   const [editMode, setEditMode] = useState(false);
+  useSectionBack(() => setEditMode(false), active && editMode, true);
   const animeRows = useMemo(() => withAnimePicks(settings.animeRows), [settings.animeRows]);
+  const picksSpotlight = useHarborSpotlight({ personal: true });
   const contentDrag = useContentDrag();
   const useScene = sceneHomeEnabled();
   const [rowsByKey, setRowsByKey] = useState(() => initialAnimeRows(SPECS, useScene && active));
   const rowsRef = useRef(rowsByKey);
-  const loadingRef = useRef<Set<string>>(new Set());
+  const loadingRef = useRef(new Map<string, Promise<void>>());
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     rowsRef.current = rowsByKey;
@@ -176,21 +190,32 @@ export function AnimeView({ active = true }: { active?: boolean }) {
   const loadCatalog = !useScene || active;
   useEffect(() => {
     if (!loadCatalog) return;
+    // Lists that are here stay. "Try again" also asks for those that failed.
+    const specs = SPECS.filter(({ key }) => {
+      const { ready, failed, metas } = rowsRef.current[key];
+      const asksAgain = attempt > 0 && failed && metas.length === 0;
+      return (!ready || asksAgain) && !loadingRef.current.has(key);
+    });
+    if (attempt > 0)
+      setRowsByKey((prev) => ({
+        ...prev,
+        ...Object.fromEntries(specs.map(({ key }) => [key, EMPTY_ROW])),
+      }));
     return loadAnimeRows(
-      SPECS.filter((s) => !rowsRef.current[s.key]?.ready),
+      specs,
       (incoming) => startTransition(() => setRowsByKey((prev) => ({ ...prev, ...incoming }))),
       useScene ? "scene" : "stagger",
     );
-  }, [loadCatalog, useScene]);
+  }, [attempt, loadCatalog, useScene]);
 
   const loadMore = useCallback((key: string) => {
-    if (loadingRef.current.has(key)) return;
+    const loading = loadingRef.current.get(key);
+    if (loading) return loading;
     const spec = SPECS.find((s) => s.key === key);
     const row = rowsRef.current[key];
     if (!spec || !row || !row.hasMore || row.metas.length >= 80) return;
-    loadingRef.current.add(key);
     const next = row.page + 1;
-    spec
+    const more = spec
       .fetcher(next)
       .then((more) => {
         setRowsByKey((prev) => {
@@ -214,6 +239,8 @@ export function AnimeView({ active = true }: { active?: boolean }) {
       .finally(() => {
         loadingRef.current.delete(key);
       });
+    loadingRef.current.set(key, more);
+    return more;
   }, []);
 
   const retryRow = useCallback(
@@ -223,12 +250,12 @@ export function AnimeView({ active = true }: { active?: boolean }) {
       const row = rowsRef.current[key];
       if (!spec || !row) return;
       if (row.metas.length > 0) {
-        loadMore(key);
+        void loadMore(key);
         return;
       }
-      loadingRef.current.add(key);
+      animeCatalogRequest.wake();
       setRowsByKey((prev) => ({ ...prev, [key]: { ...prev[key], ready: false, failed: false } }));
-      spec
+      const first = spec
         .fetcher(1)
         .then((metas) => {
           setRowsByKey((prev) => ({
@@ -239,7 +266,8 @@ export function AnimeView({ active = true }: { active?: boolean }) {
         .catch(() => {
           setRowsByKey((prev) => ({ ...prev, [key]: { ...prev[key], ready: true, failed: true } }));
         })
-        .finally(() => loadingRef.current.delete(key));
+        .finally(() => void loadingRef.current.delete(key));
+      loadingRef.current.set(key, first);
     },
     [loadMore],
   );
@@ -254,53 +282,37 @@ export function AnimeView({ active = true }: { active?: boolean }) {
     }),
     [settings.animeExcludeOrigins, settings.animeHideWatchedPicks],
   );
-  const { hero, hosted: hostedHero } = useAnimeHeroSelection(
-    rowsByKey,
-    anilistTrending,
-    heroFilters,
-    settings.tmdbKey,
-    active,
-  );
+  const {
+    hero,
+    hosted: hostedHero,
+    missing: heroMissing,
+  } = useAnimeHeroSelection(rowsByKey, anilistTrending, heroFilters, settings.tmdbKey, active, {
+    attempt,
+    trendingLoading: trendingBrowse.loading,
+  });
   const heroMetas = hero.metas;
+  const someListFailed = trendingBrowse.error || SPECS.some((s) => rowsByKey[s.key]?.failed);
+  const askAgain = () => {
+    animeCatalogRequest.wake();
+    setAttempt((n) => n + 1);
+    trendingBrowse.retry();
+  };
 
-  const { openGrid } = useViewActions();
-
+  const { openGrid, recallScroll } = useViewActions();
+  // The menu forgets the scroll places, Back does not.
+  const [returning] = useState(() => recallScroll("anime") !== null);
   const favoriteGenres = settings.animeFavoriteGenres;
   const [showPicker, setShowPicker] = useState(false);
   const { authKey } = useAuth();
   const cwVersion = useCwDismissVersion();
   const { isConnected: simklConnected } = useSimkl();
-  const [libItems, setLibItems] = useState<LibraryItem[]>([]);
   const [simklCw, setSimklCw] = useState<LibraryItem[]>([]);
   const [simklWatchedMap, setSimklWatchedMap] = useState<Map<string, Set<string>>>(() => new Map());
   const [simklStatusMap, setSimklStatusMap] = useState<Map<string, WatchlistStatus>>(
     () => new Map(),
   );
-  const [addonRows, setAddonRows] = useState<AddonRow[]>([]);
-  useEffect(() => {
-    if (!authKey) {
-      setLibItems((prev) => (prev.length ? [] : prev));
-      setAddonRows((prev) => (prev.length ? [] : prev));
-      return;
-    }
-    const load = () => {
-      library(authKey)
-        .then((li) => {
-          setLibItems(li);
-          if (!hideSharedCw) absorbCloudAnimeCw(li);
-        })
-        .catch(() => setLibItems((prev) => (prev.length ? [] : prev)));
-    };
-    load();
-    loadAddonRows(authKey)
-      .then((rows) => setAddonRows(rows.filter(isAnimeRow)))
-      .catch(() => setAddonRows((prev) => (prev.length ? [] : prev)));
-    const refresh = () => {
-      if (document.visibilityState === "visible") load();
-    };
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [authKey, hideSharedCw]);
+  const addonRows = useAnimeAddonRows(authKey);
+  const libItems = useAnimeLibrary(authKey, hideSharedCw);
 
   useEffect(() => {
     if (!simklConnected || !settings.cwSources.simkl || hideSharedCw) {
@@ -434,12 +446,17 @@ export function AnimeView({ active = true }: { active?: boolean }) {
   }, [simklConnected]);
   const watchHistoryRecs = useWatchHistoryRecommendations(continueWatching);
 
-  const topPicksRaw = useAnimeTopPicks({
+  const {
+    picks: topPicksRaw,
+    ended: picksEnded,
+    pending,
+  } = useAnimeTopPicks({
     libItems,
     continueWatching,
     heroMetas,
     watchHistoryRecs,
     favoriteGenres,
+    returning,
   });
   const animeIds = useMemo(() => {
     const isId = (id: string) => /^(kitsu|mal|anilist):/.test(id);
@@ -529,7 +546,13 @@ export function AnimeView({ active = true }: { active?: boolean }) {
     }),
     [settings.animeExcludeOrigins, settings.animeHideWatchedPicks, isAnimeWatched],
   );
-  const topPicks = useVisibleAnimePicks(topPicksRaw, heroMetas, hostedHero, slideFilters);
+  const topPicks = useVisibleAnimePicks(
+    topPicksRaw,
+    heroMetas,
+    hostedHero,
+    slideFilters,
+    picksEnded,
+  );
   const { announcement, seen: announcementSeen, dismiss: announcementDismiss } = useAnnouncement();
 
   const awardWinnerEntries = useCrunchyrollAwardMetas();
@@ -574,9 +597,12 @@ export function AnimeView({ active = true }: { active?: boolean }) {
     return out;
   }, [awardWinnersRaw]);
 
+  // The rows below leave out what the picks show, so they wait for them for a moment. On TV the
+  // first shelf waits for nothing.
+  const picksPending = topPicks.length === 0 && pending && !useScene;
   const filteredRowsByKey = useMemo(
-    () => filterSpecRows(rowsByKey, topPicks, heroMetas),
-    [rowsByKey, heroMetas, topPicks],
+    () => filterSpecRows(picksPending ? {} : rowsByKey, topPicks, heroMetas),
+    [rowsByKey, heroMetas, topPicks, picksPending],
   );
 
   useEffect(() => {
@@ -586,7 +612,7 @@ export function AnimeView({ active = true }: { active?: boolean }) {
       if (!raw?.ready || raw.failed || !raw.hasMore || raw.page >= ROW_MAX_PAGES) continue;
       const shown = filteredRowsByKey[spec.key];
       if (!shown || shown.metas.length >= ROW_MIN_VISIBLE) continue;
-      loadMore(spec.key);
+      void loadMore(spec.key);
     }
   }, [active, rowsByKey, filteredRowsByKey, loadMore]);
 
@@ -610,25 +636,6 @@ export function AnimeView({ active = true }: { active?: boolean }) {
   useScrollMemory("anime", scrollRef, active, false, { rowsArriveLater: true });
   const animeCollections = useCollectionRowsForPage("anime");
   const pinnedRows = usePinnedCatalogRows("anime");
-
-  const prevActiveRef = useRef(active);
-  useEffect(() => {
-    if (active && !prevActiveRef.current) {
-      const fire = () =>
-        window.dispatchEvent(
-          new CustomEvent("harbor:reset-row-scrolls", { detail: { prefix: "anime:" } }),
-        );
-      fire();
-      const r1 = requestAnimationFrame(fire);
-      const r2 = window.setTimeout(fire, 80);
-      prevActiveRef.current = active;
-      return () => {
-        cancelAnimationFrame(r1);
-        window.clearTimeout(r2);
-      };
-    }
-    prevActiveRef.current = active;
-  }, [active]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -677,6 +684,7 @@ export function AnimeView({ active = true }: { active?: boolean }) {
   return (
     <main
       data-catalog-page
+      data-harbor-page={harborRows ? "anime" : undefined}
       ref={scrollRef}
       className={`flex-1 overflow-y-auto overflow-x-hidden px-12 pb-14 ${useScene ? "" : "pt-28"}`}
     >
@@ -689,13 +697,15 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                 onSeen={announcementSeen}
                 onDismiss={announcementDismiss}
               />
-            ) : heroHidden ? null : heroMetas.length > 0 ? (
+            ) : heroHidden && !(heroMissing && heroMetas.length === 0) ? null : heroMetas.length >
+              0 ? (
               <div data-scroll-anchor="hero" className="relative harbor-anime-hero hero-reveal">
                 <AnimeBillboard
                   active={active}
                   hero={hero}
                   filters={slideFilters}
                   topPicks={picksInBanner ? topPicks : null}
+                  picksEnded={picksEnded}
                   picksTitle={picksTitle}
                 />
                 <button
@@ -723,10 +733,15 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                   )}
                 </button>
               </div>
-            ) : (
+            ) : !heroMissing ? (
               <div className="harbor-anime-hero">
                 <AnimeHeroSkeleton picks={picksInBanner} />
               </div>
+            ) : (
+              someListFailed &&
+              !addonOnlyMetadata() && (
+                <NothingCame title={t("Couldn't load anime")} onRetry={askAgain} />
+              )
             )}
             <div className="-mb-6 -mt-6 flex items-center justify-end gap-2">
               {heroHidden && !editMode && (
@@ -749,6 +764,18 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                 >
                   <RotateCcw size={12} strokeWidth={2.2} />
                   {t("Reset")}
+                </button>
+              )}
+              {!heroHidden && heroMissing && heroMetas.length === 0 && (
+                // It stands on the top of the page, which the filters can take away.
+                <button
+                  onClick={() => setShowPicker(true)}
+                  title={t("Tune anime")}
+                  aria-label={t("Tune anime")}
+                  className="flex h-8 items-center gap-1.5 rounded-md border border-edge-soft/40 bg-canvas/80 px-2.5 text-[12px] font-medium text-ink-muted backdrop-blur-md transition-colors hover:bg-canvas hover:text-ink"
+                >
+                  <SlidersHorizontal size={12} strokeWidth={2.2} />
+                  {t("Tune")}
                 </button>
               )}
               <button
@@ -787,7 +814,9 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                 defer?: boolean;
               }[] = [];
               const nameOf = (key: string, fallback: string) => animeRows.renamed[key] ?? fallback;
-              if (!picksInBanner) {
+              // Picks that do not come leave no loading boxes behind; the edit mode still lists them.
+              const picksMissing = topPicks.length === 0 && picksEnded;
+              if (!picksInBanner && (editMode || !picksMissing)) {
                 rd.push({
                   key: ANIME_PICKS,
                   name: picksTitle,
@@ -795,11 +824,11 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                   node:
                     topPicks.length > 0 ? (
                       <Row title={picksTitle} scrollKey="anime:topPicks">
-                        {topPicks.map((m) => (
+                        {withSpotlight(picksSpotlight, topPicks, (m) => (
                           <PickCard key={m.id} meta={m} />
                         ))}
                       </Row>
-                    ) : (
+                    ) : picksMissing ? null : (
                       <RowSkeleton title={picksTitle} />
                     ),
                 });
@@ -815,6 +844,7 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                       min={260}
                       shape="landscape"
                       retainWindow={useScene && active && !editMode}
+                      scrollKey="anime:cw"
                       scrollAnchorKey={cwItems[0]?._id ?? ""}
                     >
                       {cwItems.map((item) => (
@@ -940,14 +970,20 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                     ) : spec.rank && r.metas.length >= 10 ? (
                       <Row
                         title={rankName}
-                        min={180}
+                        min={chartRows ? HARBOR_CHART_MIN : 180}
                         shape="rank"
                         scrollKey={`anime:${spec.key}`}
                         onViewAll={viewAll}
                       >
-                        {r.metas.slice(0, 10).map((m, i) => (
-                          <AnimeRankCard key={m.id} meta={m} rank={i + 1} />
-                        ))}
+                        {r.metas
+                          .slice(0, 10)
+                          .map((m, i) =>
+                            chartRows ? (
+                              <HarborRankCard key={m.id} meta={m} place={i + 1} />
+                            ) : (
+                              <AnimeRankCard key={m.id} meta={m} rank={i + 1} />
+                            ),
+                          )}
                       </Row>
                     ) : (
                       <Row
@@ -1017,7 +1053,7 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                   defer: true,
                   catalog: { metas: row.metas, viewAll },
                   node: () => (
-                    <Row title={nm} onViewAll={viewAll}>
+                    <Row title={nm} scrollKey={`anime:${row.key}`} onViewAll={viewAll}>
                       {row.metas.map((meta, i) => (
                         <PickCard key={`${meta.id}-${i}`} meta={meta} />
                       ))}
@@ -1044,7 +1080,7 @@ export function AnimeView({ active = true }: { active?: boolean }) {
                       }
                     : undefined,
                   node: () => (
-                    <Row title={nm}>
+                    <Row title={nm} scrollKey={`anime:${key}`}>
                       {c.items.map((it, i) => (
                         <PickCard
                           key={`${it.id}-${i}`}

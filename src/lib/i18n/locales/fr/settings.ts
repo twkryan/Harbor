@@ -144,7 +144,6 @@ const settings: Record<string, string> = {
   annoying: "agaçant",
   "Any badges.json link works: a raw gist, Pastebin, or repo file. Broken JSON gets auto-repaired.":
     "Tout lien badges.json fonctionne : gist brut, Pastebin ou fichier de dépôt. Le JSON invalide est réparé automatiquement.",
-  "Any country": "Tous les pays",
   "Any genre": "Tous les genres",
   "Any new anime": "Tout nouvel anime",
   "Any new movie": "Tout nouveau film",
@@ -276,7 +275,6 @@ const settings: Record<string, string> = {
     "Consultez les journaux dans le tableau de bord Cloudflare, puis redéployez",
   "Check relay": "Vérifier le relais",
   "Checking {n} items…": "Vérification de {n} éléments…",
-  "Checking…": "Vérification…",
   "Choose a model": "Choisir un modèle",
   "Choose an avatar": "Choisir un avatar",
   "Choose file": "Choisir un fichier",
@@ -493,8 +491,8 @@ const settings: Record<string, string> = {
   "Display Simkl Community Ratings": "Afficher les notes de la communauté Simkl",
   "Display the live progress bar showing how far into the title you are.":
     "Afficher la barre de progression en direct indiquant votre avancement dans le contenu.",
-  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Requires the Discord desktop app to be running.":
-    "Afficher ce que vous regardez sur votre profil Discord, avec l’affiche de la série et une barre de progression en direct. L’application de bureau Discord doit être ouverte.",
+  "Display what you are watching on your Discord profile, with the show poster and a live progress bar. Needs the Discord app open on this computer, or a linked Discord account.":
+    "Afficher ce que vous regardez sur votre profil Discord, avec l’affiche de la série et une barre de progression en direct. L’application Discord doit être ouverte sur cet ordinateur, ou un compte Discord doit être associé.",
   "Distance from bottom": "Distance par rapport au bas",
   "Documentation: run your own relay": "Documentation : hébergez votre propre relais",
   "Done.": "Terminé.",
@@ -589,7 +587,6 @@ const settings: Record<string, string> = {
     "Exportez toute votre configuration Harbor dans un seul fichier, puis restaurez-la sur un nouvel ordinateur ou conservez-la comme sauvegarde. Tout est inclus, sauf vos identifiants Stremio.",
   "Extra large": "Très grand",
   "Failed to fetch JSON": "Échec de la récupération du JSON",
-  "Failed: {error}": "Échec : {error}",
   "Familiar Stremio button order.": "Ordre habituel des boutons de Stremio.",
   "Fan-made avatars for personal use. Harbor claims no rights to these characters; they belong to their creators and studios, shown here under fair use. Every one is optimized down to a tiny WebP.":
     "Avatars créés par des fans pour un usage personnel. Harbor ne revendique aucun droit sur ces personnages, qui appartiennent à leurs créateurs et studios et sont présentés ici au titre de l’usage raisonnable. Chacun est optimisé dans un minuscule fichier WebP.",
@@ -2036,6 +2033,8 @@ const settings: Record<string, string> = {
   "Workers Scripts": "Scripts Workers",
   "Working…": "Traitement en cours…",
   "Wrong year": "Année incorrecte",
+  "Your logins for Harbor, Nuvio, trackers, music and media servers, and your API and debrid keys.":
+    "Vos connexions à Harbor, Nuvio, aux services de suivi, à la musique et aux serveurs multimédias, ainsi que vos clés API et debrid.",
   "Xtream credentials were left out of this backup.":
     "Les identifiants Xtream ont été exclus de cette sauvegarde.",
   "You have unsaved changes that will be lost when switching profiles. Continue?":

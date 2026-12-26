@@ -17,16 +17,21 @@ import { dismissCw, isCwDismissed, useCwDismissVersion } from "@/lib/cw-dismiss"
 import { PeekHero } from "@/components/peek-hero";
 import { Row, ScrollRootContext } from "@/components/row";
 import { TmdbNudge } from "@/components/nudge";
+import { NothingCame } from "@/components/nothing-came";
 import { useAuth } from "@/lib/auth";
 import { useProfiles, anyProfileSharesStremioWith } from "@/lib/profiles";
 import type { Meta } from "@/lib/cinemeta";
 import { loadCatalogShelves } from "@/lib/cinemeta-catalog";
-import { CatalogError } from "@/components/catalog/catalog-error";
 import { useHideAnimeMetas } from "@/lib/anime-hide";
 import { useT } from "@/lib/i18n";
 import { publishResumeStates } from "@/lib/hover-preview/store";
 import { listPager } from "@/lib/list-pager";
-import { CATALOG_REQUEST_TIMEOUT_MS, upsertOrdered, withTimeout } from "@/lib/progressive-rows";
+import {
+  CATALOG_REQUEST_TIMEOUT_MS,
+  upsertOrdered,
+  withoutRepeats,
+  withTimeout,
+} from "@/lib/progressive-rows";
 import {
   hasPageRowChanges,
   PAGE_HERO,
@@ -34,7 +39,7 @@ import {
   togglePageRowHidden,
   usePageRows,
 } from "@/lib/page-rows";
-import { useSettings } from "@/lib/settings";
+import { useTmdbPageSettings } from "@/lib/tmdb-page-settings";
 import {
   ANIME_CLOUD_ID,
   isAnimeCwItem,
@@ -54,6 +59,7 @@ import {
 import { sortCwFinal } from "@/lib/cw-order";
 import { useCwAdvance } from "./home/hooks/use-cw-advance";
 import { useScrollMemory } from "@/lib/view";
+import { useStateOf } from "@/lib/use-state-of";
 import { buildShowHero, bucketCopy } from "./shows/hero-curation";
 import { showSpecs } from "./shows/show-specs";
 import { useCollectionRowsForPage } from "@/lib/page-collection-rows";
@@ -64,6 +70,7 @@ type ShowRow = {
   key: string;
   title: string;
   metas: Meta[];
+  limit?: number;
   page: number;
   hasMore: boolean;
   fetcher?: (page: number) => Promise<Meta[]>;
@@ -71,7 +78,7 @@ type ShowRow = {
 };
 
 export function Shows({ active = true }: { active?: boolean }) {
-  const { settings } = useSettings();
+  const settings = useTmdbPageSettings();
   const { authKey } = useAuth();
   const { activeProfile, profiles } = useProfiles();
   const hideSharedCw =
@@ -84,7 +91,7 @@ export function Shows({ active = true }: { active?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [hero, setHero] = useState<Meta[]>([]);
   const [rows, setRows] = useState<ShowRow[]>([]);
-  const [items, setItems] = useState<LibraryItem[]>([]);
+  const [items, setItems] = useStateOf<LibraryItem[]>(authKey, []);
   const rowsRef = useRef<ShowRow[]>([]);
   const loadingRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLElement>(null);
@@ -96,13 +103,16 @@ export function Shows({ active = true }: { active?: boolean }) {
   useScrollMemory("shows", scrollRef, active, false, { rowsArriveLater: true });
 
   useEffect(() => {
-    if (!authKey) {
-      setItems([]);
-      return;
-    }
+    if (!authKey) return;
+    let cancelled = false;
     library(authKey)
-      .then(setItems)
+      .then((held) => {
+        if (!cancelled) setItems(held);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [authKey]);
 
   useEffect(() => {
@@ -168,22 +178,23 @@ export function Shows({ active = true }: { active?: boolean }) {
           {
             key: "cinemeta-top",
             title: "Top Series",
-            metas: top.slice(0, 30),
+            metas: top,
+            limit: MAX_PER_ROW,
             page: 1,
             hasMore: false,
             fetcher: listPager(top),
           },
         ];
         for (let i = 0; i < genreList.length; i++) {
-          const list = byGenre[i] ?? [];
-          if (list.length === 0) continue;
+          if (byGenre[i].length === 0) continue;
           built.push({
             key: `cinemeta-genre-${genreList[i].toLowerCase().replace(/[^a-z]/g, "")}`,
             title: `Top ${genreList[i]}`,
-            metas: list.slice(0, 30),
+            metas: byGenre[i],
+            limit: MAX_PER_ROW,
             page: 1,
             hasMore: false,
-            fetcher: listPager(list),
+            fetcher: listPager(byGenre[i]),
           });
         }
         startTransition(() => setRows(built));
@@ -255,7 +266,7 @@ export function Shows({ active = true }: { active?: boolean }) {
     if (!row || !row.fetcher || !row.hasMore || row.metas.length >= MAX_PER_ROW) return;
     loadingRef.current.add(rowKey);
     const next = row.page + 1;
-    row
+    return row
       .fetcher(next)
       .then((more) => {
         setRows((rs) =>
@@ -286,6 +297,7 @@ export function Shows({ active = true }: { active?: boolean }) {
   const top10 = useMemo(() => shownTrending.slice(0, 10), [shownTrending]);
 
   const restRows = useMemo(() => {
+    if (rows[0]?.limit) return withoutRepeats(rows, pageRows.custom, hero);
     const seen = new Set<string>();
     for (const m of hero) seen.add(m.id);
     return rows
@@ -295,7 +307,7 @@ export function Shows({ active = true }: { active?: boolean }) {
         metas: r.metas.filter((m) => !seen.has(m.id)),
       }))
       .filter((r) => r.metas.length >= 4);
-  }, [rows, hero, top10.length]);
+  }, [rows, hero, top10.length, pageRows.custom]);
 
   const showCollections = useCollectionRowsForPage("shows");
   const collectionRows = useMemo<ShowRow[]>(
@@ -406,7 +418,9 @@ export function Shows({ active = true }: { active?: boolean }) {
             />
           )}
           {!settings.tmdbKey && <TmdbNudge />}
-          {settled && failed && <CatalogError onRetry={() => setReload((n) => n + 1)} />}
+          {settled && failed && (
+            <NothingCame title={t("Couldn't load shows")} onRetry={() => setReload((n) => n + 1)} />
+          )}
           <CatalogRows
             rows={pageBlocks}
             editMode={pageRows.editMode}

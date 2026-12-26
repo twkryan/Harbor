@@ -6,6 +6,7 @@ import {
 import { identityMatches, mediaServerItems } from "@/lib/media-server/index-store";
 import { groupMediaServerTitles } from "@/lib/media-server/selectors";
 import type { MediaIdentity, MediaServerConnection } from "@/lib/media-server/types";
+import { useWhoIsThere } from "@/lib/who-is-there";
 
 const NO_MATCHES: MediaServerConnection[] = [];
 
@@ -24,6 +25,7 @@ export function useTitleMediaServers(
   metaId: string | undefined,
   imdbId?: string | null,
 ): MediaServerConnection[] {
+  const person = useWhoIsThere();
   const [matches, setMatches] = useState(NO_MATCHES);
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function useTitleMediaServers(
       revision++;
       unsubscribe();
     };
-  }, [metaId, imdbId]);
+  }, [person, metaId, imdbId]);
 
   return matches;
 }

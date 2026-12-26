@@ -2,6 +2,7 @@ import { confirmTrackerRemoval, trackerRemovalError } from "@/lib/tracker-remova
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, ChevronDown, Clock, Eye, Pause, Repeat, Trash2 } from "lucide-react";
 import type { RemoteLibraryAction, RemoteTrackers } from "@/lib/remote/protocol";
+import type { RefusedCommand } from "@/lib/remote/use-remote-client";
 import { useT } from "@/lib/i18n";
 import { Group, SheetRow } from "./sheet-ui";
 
@@ -15,7 +16,11 @@ type StatusOption = {
   remove?: boolean;
 };
 
-type TrackerRow = { id: TrackerId; name: string; options: StatusOption[] };
+type TrackerRow = {
+  id: TrackerId;
+  name: "Simkl" | "AniList" | "MyAnimeList";
+  options: StatusOption[];
+};
 
 function statusIcon(label: string): ReactNode {
   switch (label) {
@@ -108,6 +113,7 @@ export function TrackGroup({
   isAnime,
   isSeriesLike,
   reduced,
+  refused,
   send,
 }: {
   title: string;
@@ -115,6 +121,7 @@ export function TrackGroup({
   isAnime: boolean;
   isSeriesLike: boolean;
   reduced: boolean;
+  refused?: RefusedCommand | null;
   send: (op: RemoteLibraryAction, onResult?: (ok: boolean) => void) => boolean;
 }) {
   const t = useT();
@@ -128,6 +135,11 @@ export function TrackGroup({
   const [pending, setPending] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!refused?.library) return;
+    setChosen({});
+    setNote(null);
+  }, [refused]);
 
   if (rows.length === 0) return null;
 

@@ -22,7 +22,9 @@ Object.assign(globalThis, {
   HTMLElement: dom.window.HTMLElement,
   HTMLInputElement: dom.window.HTMLInputElement,
   HTMLSelectElement: dom.window.HTMLSelectElement,
+  HTMLDialogElement: dom.window.HTMLDialogElement,
   HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+  Event: dom.window.Event,
   KeyboardEvent: dom.window.KeyboardEvent,
   CustomEvent: dom.window.CustomEvent,
   getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
@@ -30,7 +32,7 @@ Object.assign(globalThis, {
 });
 
 // Load after the DOM globals exist; the navigation module touches them on import.
-const { isVisible, setTvPage, settleFocusAfterPress, useKeyboardNavigation } =
+const { isVisible, settleFocusAfterPress, turnTvPage, useKeyboardNavigation } =
   await import("../src/lib/keyboard-navigation.ts");
 const { registerChatHistoryDismiss, dismissChatHistory } =
   await import("../src/lib/together/chat-history-dismiss.ts");
@@ -85,6 +87,33 @@ test("holding Escape in TV navigation closes chat history without leaving playba
     assert.equal(playerExits, 1, "a fresh Escape press still leaves playback");
     assert.deepEqual(pageErrors, []);
   } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("Back goes to the navigation when nothing uses it, but never behind a window that is open", async () => {
+  let toNav = 0;
+  function Page({ open }: { open: boolean }) {
+    useKeyboardNavigation({ onBack: () => false, onBackToNav: () => toNav++ });
+    return open ? <div role="dialog" aria-modal="true" /> : null;
+  }
+  const root = createRoot(document.getElementById("root")!);
+  // Without a layout every element counts as hidden.
+  const shape = dom.window.HTMLElement.prototype;
+  const box = { width: 9, height: 9 } as DOMRect;
+  shape.getBoundingClientRect = () => box;
+  shape.getClientRects = () => [box] as unknown as DOMRectList;
+  try {
+    await act(async () => root.render(<Page open={false} />));
+    pressEscape(false);
+    assert.equal(toNav, 1);
+    await act(async () => root.render(<Page open />));
+    pressEscape(false);
+    assert.equal(toNav, 1);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    Reflect.deleteProperty(shape, "getBoundingClientRect");
+    Reflect.deleteProperty(shape, "getClientRects");
     await act(async () => root.unmount());
   }
 });
@@ -210,7 +239,12 @@ test("a page picked from a menu that slides away gets the highlight, not the men
     return (
       <main>
         <button onClick={() => setOpen(true)}>Menu</button>
-        <aside style={{ position: "fixed" }} inert={!open} data-back-layer={open ? "" : undefined}>
+        <aside
+          data-harbor-sidebar
+          style={{ position: "fixed" }}
+          inert={!open}
+          data-back-layer={open ? "" : undefined}
+        >
           <button onClick={() => setOpen(false)}>Calendar</button>
         </aside>
       </main>
@@ -228,7 +262,7 @@ test("a page picked from a menu that slides away gets the highlight, not the men
   };
   try {
     pressEscape(false);
-    setTvPage("home:");
+    turnTvPage(1, false);
     await press(menu!);
     await wait(100);
     assert.equal(held(), "Calendar", "an opened menu gets the highlight");
@@ -238,7 +272,7 @@ test("a page picked from a menu that slides away gets the highlight, not the men
     // A page slower than the check finds the highlight free as well.
     await wait(500);
     assert.equal(held(), "Menu");
-    setTvPage("calendar:");
+    turnTvPage(2, false);
     assert.ok(document.activeElement === document.body);
     assert.deepEqual(pageErrors, []);
   } finally {

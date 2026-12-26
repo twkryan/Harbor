@@ -3,8 +3,6 @@ import { useAuth } from "@/lib/auth";
 import { anyProfileSharesStremioWith, useProfiles } from "@/lib/profiles";
 import { isNuvioProviderActive } from "@/lib/active-profile-id";
 import type { AddonRow } from "@/lib/addons";
-import { loadAnimeAddonRows } from "@/lib/addons-anime-filter";
-import { absorbCloudAnimeCw } from "@/lib/anime-cw-absorb";
 import { detectAnimeForCw, useDetectedAnimeVersion } from "@/lib/anime-detect";
 import { setExternalCwSources, useExternalCw } from "@/lib/feed/external-cw";
 import { withoutDismissed, useCwDismissVersion } from "@/lib/cw-dismiss";
@@ -32,12 +30,11 @@ import {
   isAnimeCwItem,
   isCwAdvanceSource,
   isCwMember,
-  cachedLibrary,
-  libraryIfChanged,
   type LibraryItem,
 } from "@/lib/stremio";
+import { useAnimeLibrary } from "@/lib/use-anime-library";
+import { useAnimeAddonRows } from "@/views/anime/use-anime-addon-rows";
 
-const EMPTY_LIBRARY: LibraryItem[] = [];
 const CW_CAP = 20;
 const SETTLE_MS = 150;
 const SETTLE_CAP_MS = 650;
@@ -110,49 +107,8 @@ export function useBpAnimeCwBase(): BpAnimeCwBase {
   );
   const localCwVer = useSyncExternalStore(subscribeLocalCw, localCwVersion);
   const manualWatchedVer = useSyncExternalStore(subscribeManualWatched, manualWatchedVersion);
-  const [cloud, setCloud] = useState(() => ({ authKey, items: cachedLibrary(authKey) }));
-  const libItems =
-    (cloud.authKey === authKey ? cloud.items : cachedLibrary(authKey)) ?? EMPTY_LIBRARY;
-  const [addonRows, setAddonRows] = useState<AddonRow[]>([]);
-
-  useEffect(() => {
-    if (!authKey) {
-      setCloud({ authKey, items: undefined });
-      return;
-    }
-    let live = true;
-    const load = () => {
-      libraryIfChanged(authKey)
-        .then((items) => {
-          if (!live) return;
-          setCloud((old) =>
-            old.authKey === authKey && old.items === items ? old : { authKey, items },
-          );
-          if (!hideSharedCw) absorbCloudAnimeCw(items);
-        })
-        .catch(() => {});
-    };
-    load();
-    const refresh = () => {
-      if (document.visibilityState === "visible") load();
-    };
-    window.addEventListener("focus", refresh);
-    return () => {
-      live = false;
-      window.removeEventListener("focus", refresh);
-    };
-  }, [authKey, hideSharedCw]);
-
-  // Catalogs do not depend on cwPerProfile, so this used to re-sweep every installed
-  // addon whenever that toggle moved. Keyed on authKey alone, and the returned canceller
-  // is what stops a stale sign-in's rows from landing after a switch.
-  useEffect(() => {
-    if (!authKey) {
-      setAddonRows([]);
-      return;
-    }
-    return loadAnimeAddonRows(authKey, setAddonRows);
-  }, [authKey]);
+  const libItems = useAnimeLibrary(authKey, hideSharedCw);
+  const addonRows = useAnimeAddonRows(authKey);
 
   const localAnimeCw = useMemo<LibraryItem[]>(() => {
     void localCwVer;

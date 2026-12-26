@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { clearDeadStreams, isStreamDead, markStreamDead } from "@/lib/dead-streams";
 import type { CustomStreamFilter } from "@/lib/streams/custom-filters";
 import type { StreamMode } from "@/lib/streams/mode";
 import type { ScoredStream, Stream } from "@/lib/streams/types";
@@ -155,7 +156,15 @@ function byItself(
     wasInvitedTo: () => false,
   };
   const previousMatch = (runPage("previousMatch", scope) as () => ScoredStream | null)();
-  const found = { ...scope, previousMatch, autoActive: runPage("autoActive", scope) };
+  const rememberedDead = (
+    runPage("rememberedDead", { previousMatch, isStreamDead }) as () => boolean
+  )();
+  const found = {
+    ...scope,
+    previousMatch,
+    rememberedDead,
+    autoActive: runPage("autoActive", scope),
+  };
   const rememberedInstant = runPage("rememberedInstant", found);
   return {
     resumed: runPage("rememberedHandledFirst", { ...found, rememberedInstant })
@@ -477,6 +486,9 @@ test("where something is cached only that starts by itself, in every look as bef
       const on = { look, cachedOnly: true };
       assert.deepEqual(byItself(sent, on, last), { resumed, asked: true }, look);
       assert.deepEqual(byItself(sent, { look }, last), { resumed: "GOLF", asked: true }, look);
+      markStreamDead(last, "load-failed");
+      assert.equal(byItself(sent, { look }, last).resumed, null, "what just failed is not first");
+      clearDeadStreams();
     }
   }
 });

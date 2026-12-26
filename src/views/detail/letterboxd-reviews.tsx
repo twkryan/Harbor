@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ExternalLink, Heart, Loader2, MessageCircle, RefreshCw, Users } from "lucide-react";
+import { chosen } from "@/lib/chosen";
 import { HoverTooltip } from "@/components/hover-tooltip";
 import type { Meta } from "@/lib/cinemeta";
 import { useLetterboxd } from "@/lib/letterboxd/use-letterboxd";
@@ -371,7 +372,7 @@ function LetterboxdReviewsInner({ meta, imdbId }: { meta: Meta; imdbId: string |
                   {review.avatar ? (
                     <img
                       src={review.avatar}
-                      alt={review.author}
+                      alt=""
                       className="h-9 w-9 rounded-full object-cover"
                       loading="lazy"
                       referrerPolicy="no-referrer"
@@ -487,6 +488,7 @@ function FilterBtn({
       className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
         active ? "bg-ink text-canvas" : "text-ink-muted hover:bg-raised hover:text-ink"
       }`}
+      {...chosen(active)}
     >
       {icon}
       {label}

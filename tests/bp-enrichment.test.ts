@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lruGet, lruSet } from "../src/lib/cache";
+import { recentFailures } from "../src/lib/recent-failures";
 import { hookHarness } from "./helpers/hook-harness";
 
 test("spotlight and detail share bounded requests only within a matching metadata scope", async () => {
@@ -12,6 +13,7 @@ test("spotlight and detail share bounded requests only within a matching metadat
     "useBpEnrichment",
     {
       "@/lib/cache": { lruGet, lruSet },
+      "@/lib/recent-failures": { recentFailures },
       "@/lib/active-profile-id": { activeProfileId: () => "test" },
       "@/lib/providers/tmdb/tmdb-client": { effectiveTmdbLanguage: () => "en" },
       "@/lib/settings": { useSettings: () => ({ settings }) },

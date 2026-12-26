@@ -13,9 +13,10 @@ function themes() {
     {
       "./theme": { FONT_PAIRS: {} },
       "./storage-recovery": {},
+      "./theme-js-consent": {},
       "./theme-storage": {
         CUSTOM_THEMES_KEY: "custom-themes",
-        themeKvGet: () => pending,
+        themeKvRead: () => pending,
         themeKvPut: async (_key, text) => {
           storage.saved.push(JSON.parse(text));
           return storage.writable;

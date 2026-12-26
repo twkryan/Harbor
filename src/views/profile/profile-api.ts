@@ -178,7 +178,7 @@ export async function setCommentLike(
   return { liked: result.liked, likeCount: result.likeCount };
 }
 
-export async function saveSettings(input: ProfileSettingsInput): Promise<ProfileSummary> {
+export async function saveSettings(input: Partial<ProfileSettingsInput>): Promise<ProfileSummary> {
   const started = ownProfileWriteStart();
   const res = await mutate("/me/profile", "PATCH", input);
   const summary = (await res.json()) as ProfileSummary;

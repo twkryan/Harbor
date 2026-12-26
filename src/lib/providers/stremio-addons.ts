@@ -6,7 +6,9 @@ import {
 import { evictLocalPrefix, idbCacheGet, idbCacheSet } from "@/lib/idb-cache";
 import { useEffect, useState } from "react";
 import { fetchCommunityAddons } from "@/lib/addons-store/community";
+import { lruSet } from "@/lib/cache";
 import { registerEvictable } from "@/lib/maintenance";
+import { recentFailures } from "@/lib/recent-failures";
 import { safeFetch as fetch } from "@/lib/safe-fetch";
 import type { Addon } from "@/lib/addons";
 
@@ -71,8 +73,11 @@ async function storedGet(key: string): Promise<{ at: number; data: unknown } | n
   return entry;
 }
 
+const failures = recentFailures();
+
 function writeCache(key: string, data: unknown): void {
   const entry = { at: Date.now(), data };
+  failures.answered(key);
   cache.delete(key);
   cache.set(key, entry);
   while (cache.size > MAX_CACHE_ENTRIES) {
@@ -84,23 +89,38 @@ function writeCache(key: string, data: unknown): void {
 }
 
 const revalidating = new Set<string>();
+const standIns = new Map<string, unknown>();
 
-async function cachedFetch<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+/** `standIn` is shown while the store does not answer: never saved, and only for a short time. */
+async function cachedFetch<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  standIn?: (error: unknown) => Promise<T>,
+): Promise<T> {
   const entry = cache.get(key) ?? (await storedGet(key));
   if (entry) {
     if (!cache.has(key)) cache.set(key, entry);
-    if (Date.now() - entry.at > CACHE_TTL_MS && !revalidating.has(key)) {
+    if (Date.now() - entry.at > CACHE_TTL_MS && !revalidating.has(key) && !failures.has(key)) {
       revalidating.add(key);
       void fetcher()
         .then((d) => writeCache(key, d))
-        .catch(() => {})
+        .catch(() => failures.add(key))
         .finally(() => revalidating.delete(key));
     }
     return entry.data as T;
   }
-  const data = await fetcher();
-  writeCache(key, data);
-  return data;
+  if (failures.has(key) && standIns.has(key)) return standIns.get(key) as T;
+  try {
+    const data = await fetcher();
+    writeCache(key, data);
+    return data;
+  } catch (error) {
+    if (!standIn) throw error;
+    const data = await standIn(error);
+    lruSet(standIns, key, data, MAX_CACHE_ENTRIES);
+    failures.add(key);
+    return data;
+  }
 }
 
 function buildQuery(params: ListParams): string {
@@ -157,7 +177,7 @@ async function loadFallbackAddons(): Promise<SAAddon[]> {
   }
   const community = await fetchCommunityAddons().catch(() => [] as Addon[]);
   const addons = community.map(addonToSA);
-  fallbackCache = { at: Date.now(), addons };
+  if (addons.length > 0) fallbackCache = { at: Date.now(), addons };
   return addons;
 }
 
@@ -239,67 +259,63 @@ function eligibleExtra(a: SAAddon, params: ListParams): boolean {
 
 export async function listAddons(params: ListParams = {}): Promise<ListResult> {
   const qs = buildQuery(params);
-  const result = await cachedFetch(`list:${qs}`, async () => {
+  const load = async () => {
     const url = qs ? `${API_BASE}/addons?${qs}` : `${API_BASE}/addons`;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`stremio-addons list ${res.status}`);
-      const json = (await res.json()) as ListResult;
-      const community = await loadFallbackAddons();
-      const seen = new Set(
-        json.addons
-          .map((a) => (a.manifest as { id?: string } | undefined)?.id)
-          .filter(Boolean) as string[],
-      );
-      const extras = community.filter((a) => {
-        const id = (a.manifest as { id?: string } | undefined)?.id;
-        if (!id || seen.has(id)) return false;
-        return eligibleExtra(a, params);
-      });
-      return {
-        ...json,
-        addons: [...json.addons, ...extras],
-        pagination: { ...json.pagination, total: json.pagination.total + extras.length },
-      } as ListResult;
-    } catch (e) {
-      console.warn("[stremio-addons] falling back to Stremio community catalog", e);
-      const all = await loadFallbackAddons();
-      return applyListParams(all, params);
-    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`stremio-addons list ${res.status}`);
+    const json = (await res.json()) as ListResult;
+    const community = await loadFallbackAddons();
+    const seen = new Set(
+      json.addons
+        .map((a) => (a.manifest as { id?: string } | undefined)?.id)
+        .filter(Boolean) as string[],
+    );
+    const extras = community.filter((a) => {
+      const id = (a.manifest as { id?: string } | undefined)?.id;
+      if (!id || seen.has(id)) return false;
+      return eligibleExtra(a, params);
+    });
+    return {
+      ...json,
+      addons: [...json.addons, ...extras],
+      pagination: { ...json.pagination, total: json.pagination.total + extras.length },
+    } as ListResult;
+  };
+  const result = await cachedFetch(`list:${qs}`, load, async (e) => {
+    console.warn("[stremio-addons] falling back to Stremio community catalog", e);
+    return applyListParams(await loadFallbackAddons(), params);
   });
   rememberCommunityAddons(result.addons);
   return result;
 }
 
 export async function getAddon(uuidOrSlug: string): Promise<SAAddonDetail> {
-  const detail = await cachedFetch(`addon:${uuidOrSlug}`, async () => {
-    try {
-      const res = await fetch(`${API_BASE}/addons/${encodeURIComponent(uuidOrSlug)}`);
-      if (!res.ok) throw new Error(`stremio-addons get ${res.status}`);
-      return (await res.json()) as SAAddonDetail;
-    } catch (e) {
-      console.warn("[stremio-addons] addon detail falling back", e);
-      const all = await loadFallbackAddons();
-      const match = all.find((a) => a.slug === uuidOrSlug || a.uuid === uuidOrSlug);
-      if (!match) throw e instanceof Error ? e : new Error("addon not found");
-      return { ...match, instances: [] } as SAAddonDetail;
-    }
+  const load = async () => {
+    const res = await fetch(`${API_BASE}/addons/${encodeURIComponent(uuidOrSlug)}`);
+    if (!res.ok) throw new Error(`stremio-addons get ${res.status}`);
+    return (await res.json()) as SAAddonDetail;
+  };
+  const detail = await cachedFetch(`addon:${uuidOrSlug}`, load, async (e) => {
+    console.warn("[stremio-addons] addon detail falling back", e);
+    const all = await loadFallbackAddons();
+    const match = all.find((a) => a.slug === uuidOrSlug || a.uuid === uuidOrSlug);
+    if (!match) throw e instanceof Error ? e : new Error("addon not found");
+    return { ...match, instances: [] } as SAAddonDetail;
   });
   rememberCommunityAddons([detail, ...(detail.instances ?? [])]);
   return detail;
 }
 
 export async function listCategories(): Promise<SACategory[]> {
-  return cachedFetch("categories", async () => {
-    try {
-      const res = await fetch(`${API_BASE}/categories`);
-      if (!res.ok) throw new Error(`stremio-addons categories ${res.status}`);
-      const json = (await res.json()) as { categories: SACategory[] };
-      return json.categories;
-    } catch (e) {
-      console.warn("[stremio-addons] categories request failed", e);
-      return [];
-    }
+  const load = async () => {
+    const res = await fetch(`${API_BASE}/categories`);
+    if (!res.ok) throw new Error(`stremio-addons categories ${res.status}`);
+    const json = (await res.json()) as { categories: SACategory[] };
+    return json.categories;
+  };
+  return cachedFetch("categories", load, async (e) => {
+    console.warn("[stremio-addons] categories request failed", e);
+    return [];
   });
 }
 

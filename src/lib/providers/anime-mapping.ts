@@ -95,8 +95,8 @@ async function armFromKitsu(
       const r = await safeFetch(`${ARM}?source=kitsu&id=${kitsuId}`, {
         signal: AbortSignal.timeout(8_000),
       });
-      if (!r.ok) return null;
-      const j = (await r.json()) as ArmIds | null;
+      if (!r.ok && r.status !== 404) return null;
+      const j = r.ok ? ((await r.json()) as ArmIds | null) : null;
       const entry: ArmKitsuEntry = {
         mal: armMal(j),
         anidb: j?.anidb,

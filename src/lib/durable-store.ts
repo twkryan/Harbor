@@ -11,8 +11,10 @@ export const DURABLE_PREFIXES = [
   "harbor.manualwatched.meta.v1",
   "harbor.manualwatched.dismissed.v1",
   "harbor.manualunwatched.at.v1",
+  "harbor.manualunwatched.told.v1",
   "harbor.manualwatched.at.v1",
   "harbor.manualwatched.fromremote.v1",
+  "harbor.manualwatched.unsent.v1",
   // Custom and manga lists, collections (harbor.collections.<profile> for separate profiles) and favorites.
   "harbor.customlists.v1",
   "harbor.mangalists.v1",
@@ -27,7 +29,16 @@ export const DURABLE_PREFIXES = [
   "harbor.cw.dismissed.private.v1",
   "harbor.library.local.removed.v1",
   "harbor.hiddenepisodes.v1",
-  // Your ratings (harbor.ratings.v1, harbor.ratings.<profile> for separate profiles) and their import receipts.
+  // Films and titles marked watched, who in the house has watched what, and new episodes that were put away.
+  "harbor.moviewatched.v1",
+  "harbor.watchedFlag.v1",
+  "harbor.watchedby.v1",
+  "harbor.newEpisodes.dismissed",
+  // Where each person has stopped (not harbor.resume, which the trackers fill again).
+  "harbor.resume.v1",
+  "harbor.resume.private.v1",
+  // Your ratings (harbor.ratings.of.<profile>.<account>, before that harbor.ratings.v1 and harbor.ratings.<profile>)
+  // and their import receipts.
   "harbor.ratings",
   // Manga reading position per title and the chapters marked read, one key per profile.
   "harbor.mangaread.v1",
@@ -36,6 +47,20 @@ export const DURABLE_PREFIXES = [
   "harbor.mangabookmarks.v1",
   "harbor.ebook.bookmarks.v1",
   "harbor.ebook.annotations.v1",
+  // The eBook library, and what only its record knows of manga pages on the disk. Sources of both stay local:
+  // their address can hold a login.
+  "harbor.ebook.library.v1",
+  "harbor.ebook.favorites.v1",
+  "harbor.ebook.read-later.v1",
+  "harbor.ebook.tracking.v1",
+  "harbor.ebook.local-details.v1",
+  "harbor.manga.downloads.v1",
+  "harbor.manga.downloads.meta.v1",
+  "harbor.manga.downloads.dir.v1",
+  // The queue, release reminders and favorite teams.
+  "harbor.queue.v2",
+  "harbor.reminders.v1",
+  "harbor.sports.favourites.v1",
   // Saved games, keyed harbor.games.saved.v1:<profile>.
   "harbor.games.saved.v1",
   // Games library choices per profile: collections, Steam imports, pins and covers, custom games and notes.
@@ -44,11 +69,15 @@ export const DURABLE_PREFIXES = [
   "harbor.games.presentation.v1",
   "harbor.games.custom.v1",
   "harbor.games.notes.v1",
+  "harbor.games.save-folders.v1",
   // Installed addons (manifests slimmed), the disabled set and the display order.
   "harbor.installed-addons",
   "harbor.addons.disabled",
   "harbor.addonOrder",
-  // Live TV favorites, pinned channels and per-playlist group and country choices.
+  // Live TV playlists (logins stay in secrets.json, except one that is part of the path), favorites, pinned
+  // channels, guides chosen by hand and per-playlist group and country choices.
+  "harbor.iptv.playlists.v1",
+  "harbor.iptv.epgmap.v1",
   "harbor.iptv.favorites.v2",
   "harbor.iptv.pins.v1",
   "harbor.iptv.groupPrefs.v1",
@@ -56,10 +85,17 @@ export const DURABLE_PREFIXES = [
   // Sports reminders and streams attached to leagues or games.
   "harbor.sports.reminders.v1",
   "harbor.sports.sources.v1",
-  // Discovery queue saves and blocks (not the snoozes).
+  // Discovery queue saves and blocks (not the snoozes), votes, and the taste learned from them.
+  "harbor.feed-prefs.v2",
+  "harbor.discover.v1",
   "harbor.feed.saved",
   "harbor.feed.blocked",
-  // Layout and presets: pinned catalogs, detail sections, subtitle presets, hover styles, music EQ.
+  // Layout and presets: rows of a page, pinned catalogs, detail sections, player layouts, stream badges, subtitle
+  // presets, hover styles, music EQ.
+  "harbor.pageRows",
+  "harbor.pagecollrows.v1",
+  "harbor.player.chrome.profiles.v1",
+  "harbor.streamBadges.v1",
   "harbor.pinnedcatalogs.v1",
   "harbor.detailLayout",
   // Episode heatmap preferences apply to every series and must survive app restarts.
@@ -74,7 +110,7 @@ export const DURABLE_PREFIXES = [
 ];
 
 // Exact keys, not prefixes: the profile roster the per-profile keys belong to, the onboarding flags (not harbor.onboarding.bp)
-// and the one-shot CW dismissal migration marker so a WebView wipe cannot re-copy dismissals into other profiles.
+// and the mark that everybody has their own hidden cards now, without which they would be handed out once more.
 const DURABLE_KEYS = [
   "harbor.profiles.v1",
   "harbor.onboarding",
@@ -83,6 +119,10 @@ const DURABLE_KEYS = [
 
 // Set once this WebView profile has been reconciled with user-data.json; without it the file's keys are restored.
 const MARKER_KEY = "harbor.durable-store.v1";
+// Stands in for the marker while a boot still owes keys, so that a storage that is emptied then is noticed, too.
+const OWING_MARKER_KEY = "harbor.durable-store.owing.v1";
+/** What this store keeps about itself in localStorage begins with this; no backup has it or takes it away. */
+export const DURABLE_STORE_OWN = "harbor.durable-store.";
 // Reserved metadata inside user-data.json (never localStorage, never durable): the durable keys a
 // failed restore still owes, so the file wins only for them. A full localStorage cannot record
 // this list, which is why it lives in the file.
@@ -108,7 +148,11 @@ const owed = new Map<string, string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let writeChain: Promise<FlushStatus> = Promise.resolve("unchanged");
 let lastWriteAt = -Infinity;
+/** What user-data.json holds: what a flush wrote last, before that what the boot has read. */
 let lastContent: string | null = null;
+let bootContent: string | null = null;
+/** The marker that this localStorage carries as long as nobody empties it. */
+let marker: string | null = null;
 // Set when boot could not guarantee its data; main.tsx reports this through boot recovery.
 let recoveryNeeded = false;
 
@@ -153,10 +197,68 @@ function mergedContent(): string {
   return JSON.stringify(data);
 }
 
+/** The durable values of a user-data.json payload; anything else in it is left out. */
+function durableValues(file: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(file)) {
+    if (isDurableKey(key) && typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+
+/** Puts values of the file into localStorage. What does not fit is owed. */
+function putBack(file: Record<string, string>, wins: (key: string) => boolean): void {
+  for (const key of restoreOrder(file)) {
+    if (!wins(key)) continue;
+    try {
+      writeWithQuotaRescue(key, file[key], "throw");
+    } catch {
+      // Never hydrate a fallback over this value later: every flush keeps writing the file's
+      // copy with its name until the app writes the key itself or removes it.
+      owed.set(key, file[key]);
+    }
+  }
+  setMarker();
+}
+
+/** Marks this localStorage, so that a boot knows that it is in step, and a flush that it is still the same. */
+function setMarker(): void {
+  marker = null;
+  if (localStorage.getItem(MARKER_KEY) == null && owed.size === 0) {
+    try {
+      // The marker means the file and this store are in step. A boot that still owes keys
+      // leaves it unset so the next boot retries the restore.
+      writeWithQuotaRescue(MARKER_KEY, "1", "throw");
+    } catch (error) {
+      console.warn("[durable-store] could not write the durable-store marker", error);
+    }
+  }
+  if (localStorage.getItem(MARKER_KEY) != null) {
+    marker = MARKER_KEY;
+    localStorage.removeItem(OWING_MARKER_KEY);
+    return;
+  }
+  try {
+    localStorage.setItem(OWING_MARKER_KEY, "1");
+    marker = OWING_MARKER_KEY;
+  } catch {
+    // No cache is spent on it. Without it only a storage that is emptied in this session goes unnoticed.
+  }
+}
+
+/** Puts back what the storage has lost. The marker is gone when it was emptied while Harbor runs. */
+function restoreEmptied(): void {
+  if (marker == null || localStorage.getItem(marker) != null) return;
+  const file = durableValues(JSON.parse(lastContent ?? bootContent ?? "{}"));
+  putBack(file, (key) => localStorage.getItem(key) == null);
+}
+
 async function writeSnapshot(): Promise<FlushStatus> {
   if (!available || readBlocked) return "unavailable";
   let content: string;
   try {
+    // The file may be all there is, so it gets no copy of a storage that lost its things.
+    restoreEmptied();
     content = mergedContent();
   } catch {
     return "unavailable";
@@ -398,6 +500,27 @@ export function durableRemoveItem(key: string): void {
   syncDurableStore();
 }
 
+/** Removes everything whose name `goes` says yes to, also what only user-data.json has yet. */
+export function removeNames(goes: (name: string) => boolean): void {
+  const names = new Set<string>(owed.keys());
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (name) names.add(name);
+    }
+  } catch {
+    // What is owed can go all the same.
+  }
+  for (const name of names) {
+    if (!goes(name)) continue;
+    try {
+      durableRemoveItem(name);
+    } catch {
+      // The other names still go.
+    }
+  }
+}
+
 /** Keys the file still owes: present in user-data.json, not yet hydrated into localStorage. */
 export function owedDurableKeys(): IterableIterator<string> {
   return owed.keys();
@@ -463,6 +586,7 @@ export async function loadDurableStore(): Promise<void> {
     const parsed: unknown = payload ? JSON.parse(payload) : null;
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       file = parsed as Record<string, unknown>;
+      bootContent = payload;
     }
   } catch (parseError) {
     // Corrupt payload, not an IO failure: localStorage is the complete copy, so treat the file
@@ -472,38 +596,17 @@ export async function loadDurableStore(): Promise<void> {
       parseError,
     );
   }
-  const durableFile: Record<string, string> = {};
-  for (const [key, value] of Object.entries(file)) {
-    if (isDurableKey(key) && typeof value === "string") durableFile[key] = value;
-  }
   const pending = pendingRestoreKeys(file);
   try {
     quotaRescue?.beginRestore?.();
     const hasMarker = localStorage.getItem(MARKER_KEY) != null;
-    for (const key of restoreOrder(durableFile)) {
-      const isPending = pending.has(key);
-      // A marker means the file is already in step: only debt it still names may win back.
-      if (hasMarker && !isPending) continue;
-      // Without a marker the file wins only for keys a failed restore still owes. Every other
-      // key with a local value keeps it, so a stale file cannot roll a live store back.
-      if (!hasMarker && localStorage.getItem(key) != null && !isPending) continue;
-      try {
-        writeWithQuotaRescue(key, durableFile[key], "throw");
-      } catch {
-        // Never hydrate a fallback over this value later: every flush keeps writing the file's
-        // copy with its name until the app writes the key itself or removes it.
-        owed.set(key, durableFile[key]);
-      }
-    }
-    if (!hasMarker && owed.size === 0) {
-      try {
-        // The marker means the file and this store are in step. A boot that still owes keys
-        // leaves it unset so the next boot retries the restore.
-        writeWithQuotaRescue(MARKER_KEY, "1", "throw");
-      } catch (error) {
-        console.warn("[durable-store] could not write the durable-store marker", error);
-      }
-    }
+    // A marker means the file is already in step: only debt it still names may win back.
+    // Without a marker the file wins only for keys a failed restore still owes. Every other
+    // key with a local value keeps it, so a stale file cannot roll a live store back.
+    putBack(
+      durableValues(file),
+      (key) => pending.has(key) || (!hasMarker && localStorage.getItem(key) == null),
+    );
     localStorage.removeItem(LOCAL_PENDING_KEY);
   } catch (error) {
     // Unreadable localStorage: writing would be guesswork, so block it for the session.

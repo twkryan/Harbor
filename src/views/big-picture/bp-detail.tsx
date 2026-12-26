@@ -64,6 +64,7 @@ import { BpWatchOnRow } from "./detail/bp-watch-on-row";
 
 type DetailProps = {
   metaId: string;
+  pageActive: boolean;
   onSelect: (m: Meta) => void;
   onSources: (
     meta: Meta,
@@ -89,7 +90,7 @@ export function BpDetail(props: DetailProps) {
 }
 
 function AnimeTitle(props: ResolvedTitle) {
-  const anime = useBpAnimeDetail(props.data.meta);
+  const anime = useBpAnimeDetail(props.data.meta, { pageActive: props.pageActive });
   return <TitlePage {...props} anime={anime} />;
 }
 

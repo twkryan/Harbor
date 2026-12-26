@@ -39,7 +39,8 @@ test("TV and compact hero primary colors meet 4.5:1 for every bundled palette", 
     }
     const token = (key) => root.style.getPropertyValue(key);
     check(token("--color-canvas"), token("--color-ink"), id + " focused");
-    if (id === DEFAULT_THEME.preset) {
+    // Harbor's two own looks keep a white button.
+    if (id === "harbor" || id === "cool-grey") {
       assert.equal(vars["--theme-primary"], undefined);
       check("#fff", "#161616", id);
       check(token("--color-raised"), token("--color-ink"), id);

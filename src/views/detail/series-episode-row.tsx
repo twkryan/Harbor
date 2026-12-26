@@ -128,6 +128,7 @@ export function EpisodeRow({
             <Poster
               src={still}
               seed={String(ep.id)}
+              episodeNumber={ep.episodeNumber}
               ratio="landscape"
               lazy
               cardWidth={eagerStill ? 200 : undefined}

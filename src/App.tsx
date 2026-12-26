@@ -34,7 +34,7 @@ import { lazyView as lazy, preloadableView } from "@/lib/lazy-view";
 import { sceneHomeEnabled, supportsSceneTheme, SuspendScene } from "@/lib/scene/scene-page";
 import { StandardHome } from "@/views/home/standard-home";
 import { startIdleAway } from "@/lib/social/idle-away";
-import { hasInPageBack, requestAppBack, subscribeInPageBack } from "@/lib/app-back";
+import { hasInPageBack, requestAppBack, stepBack, subscribeInPageBack } from "@/lib/app-back";
 import { closeTopBackLayer, topBackLayer, watchBackLayers } from "@/lib/back-layer";
 import { FloatingBack } from "@/chrome/floating-back";
 import { ensureStaticHeroArt } from "@/lib/providers/anime-hero-art-static";
@@ -45,6 +45,7 @@ import { HybridTitleBar } from "@/chrome/hybrid-title-bar";
 import { WindowResizeEdges } from "@/chrome/window-resize-edges";
 import { MinUIDock } from "@/chrome/minui-dock";
 import { Sidebar } from "@/chrome/sidebar";
+import { useSidebarRoom } from "@/chrome/sidebar/use-sidebar-room";
 import { MobileDesktopNavigation } from "@/chrome/mobile-desktop-navigation";
 import { DraculaSidebar } from "@/chrome/dracula-sidebar";
 import { NordSidebar } from "@/chrome/nord-sidebar";
@@ -60,10 +61,12 @@ import { startMaintenance, subscribeMemoryPressure } from "@/lib/maintenance";
 import { startupMarkOnce } from "@/lib/startup-trace";
 import { MiddleClickScroll } from "@/lib/use-middle-click-scroll";
 import { exitWindowFullscreenOnPlayerClose, toggleWindowFullscreen } from "@/lib/fullscreen-state";
+import { playerKey, playsInHarbor } from "@/lib/player/docked-navigation";
+import { useWholeWindow } from "@/lib/player/use-whole-window";
 import { flushCloudSync } from "@/views/player/hooks/use-stremio-sync";
 import { flushDurableStore } from "@/lib/durable-store";
+import { startMarksRetry } from "@/lib/stremio-marks-retry";
 import { startWriteQueueFlusher } from "@/lib/stremio-write-queue";
-import { expungeLeachedNuvioItemsFromStremio } from "@/lib/stremio";
 import {
   mediaServerConnections,
   mediaServerRefreshIntervalMs,
@@ -74,6 +77,7 @@ import { synchronizeMediaServer } from "@/lib/media-server/sync";
 import { setNativeMemoryActive } from "@/lib/native-memory";
 import { notifyTrackerStatusChanged } from "@/lib/tracker-status-events";
 import { useOverlayPinned } from "@/lib/overlay-pin";
+import { usePageHandover } from "@/lib/page-handover";
 import {
   isAndroid,
   isAndroidTvBuild,
@@ -98,6 +102,7 @@ import { HoverPreview } from "@/components/hover-preview";
 import { CustomHoverCssMount } from "@/components/custom-hover-css-mount";
 import { EmbedViewportRoot } from "@/components/embed-viewport";
 import { InstallerViewportRoot } from "@/components/installer-viewport";
+import { NewLookRoot } from "@/components/new-look-root";
 import { UpdateRoot } from "@/components/update/update-root";
 import { VoyageRoot } from "@/components/voyage/voyage-root";
 import { ScreensaverRoot } from "@/components/screensaver/screensaver-root";
@@ -131,6 +136,7 @@ import { ThemeBackdrop } from "@/components/theme-backdrop";
 import { TopRankModal } from "@/components/top-rank-modal";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { listMangaProgress } from "@/lib/manga-progress";
+import { useMusicOfWhoeverIsThere } from "@/lib/music/use-music-profile";
 import { ProfilesProvider, useProfiles } from "@/lib/profiles";
 import { syncProfileStats } from "@/lib/social/stats-sync";
 import { useSharesWatchActivity } from "@/lib/social/watch-sharing";
@@ -138,6 +144,7 @@ import { useFeaturedListsSync } from "@/lib/social/use-featured-sync";
 import { useRatingsSync } from "@/lib/social/use-ratings-sync";
 import { useActivitySync } from "@/lib/social/use-activity-sync";
 import { authToken, currentAuthor } from "@/lib/theme-auth";
+import { startAddonListRepair } from "@/lib/account/late-addon-list";
 import { startSessionRefresh } from "@/lib/account/session-refresh-runner";
 import { useAutoDownloadRunner } from "@/lib/auto-download/runner";
 import { RemindersRunner } from "@/lib/reminders-runner";
@@ -156,6 +163,7 @@ import { SettingsProfileBridge } from "@/lib/settings-profile-bridge";
 import { TrackerProfileBridge } from "@/lib/tracker-profile-bridge";
 import { ProfilePickerModal } from "@/components/profile-picker/picker-modal";
 import { ConfirmActionModal } from "@/components/confirm-action-modal";
+import { UnfinishedRestoreNotice } from "@/components/unfinished-restore-notice";
 import { WatchlistSync } from "@/lib/watchlist-sync";
 import { ContextMenuProvider } from "@/lib/context-menu";
 import { PageContextNavigationDialogs } from "@/chrome/context-page-navigation";
@@ -219,18 +227,19 @@ import {
   useKeyboardNavigation,
   tvFocus,
   focusTvPageDefault,
-  endTvPageReturn,
-  focusTvPageReturn,
-  setTvPage,
+  turnTvPage,
   settleFocusAfterPress,
-  tvPageReturning,
   isVisible,
 } from "@/lib/keyboard-navigation";
 import { isEditable } from "@/lib/keyboard-navigation/geometry";
 import { enterBigPicture, useBigPictureActive, useBigPictureReturn } from "@/lib/big-picture";
 import { moveMainToMonitor } from "@/lib/monitors";
 import { BpErrorBoundary } from "@/views/big-picture/bp-error-boundary";
-import { shouldAutoStartBigPicture, shouldOfferBigPicture } from "@/views/big-picture/bp-logic";
+import {
+  playbackCoversBigPicture,
+  shouldAutoStartBigPicture,
+  shouldOfferBigPicture,
+} from "@/views/big-picture/bp-logic";
 import { BigPictureEntryButton } from "@/views/big-picture/bp-entry-button";
 import { releaseBigPictureFullscreen } from "@/views/big-picture/use-bp-fullscreen";
 import { afterFocusLayout } from "@/lib/keyboard-navigation/focus-layout";
@@ -750,7 +759,7 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                       <TogetherLocationPublisher />
                                                       <IdleAwayRunner />
                                                       <SessionRefreshRunner />
-                                                      <StremioLeachedExpungeRunner />
+                                                      <AddonListRepairRunner />
                                                       <NuvioSyncLoopRunner />
                                                       <DeviceRoot />
                                                       <RemoteHostMount />
@@ -800,6 +809,7 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                     <TopRankModal />
                                                     <ProfilePickerModal />
                                                     <ConfirmActionModal />
+                                                    <UnfinishedRestoreNotice />
                                                     <CurfewGuard />
                                                     <Profiled id="search.overlay">
                                                       <SearchOverlay />
@@ -809,6 +819,7 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                     <EmbedViewportRoot />
                                                     <InstallerViewportRoot />
                                                     <UpdateRoot />
+                                                    <NewLookRoot />
                                                     <VoyageRoot />
                                                     <ScreensaverRoot />
                                                   </HarborErrorBoundary>
@@ -977,10 +988,8 @@ function SessionRefreshRunner() {
   return null;
 }
 
-function StremioLeachedExpungeRunner() {
-  useEffect(() => {
-    void expungeLeachedNuvioItemsFromStremio().catch(() => {});
-  }, []);
+function AddonListRepairRunner() {
+  useEffect(startAddonListRepair, []);
   return null;
 }
 
@@ -1174,6 +1183,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
     player,
     setView,
     openSettings,
+    navDepth,
     canGoBack,
     goBack,
     canGoForward,
@@ -1188,6 +1198,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
     openSportsEvent,
     stackKinds,
     chromeHidden,
+    exitPickerToDetail,
   } = useView();
   const { settings, update } = useSettings();
   const searchOpen = useSearchOpen();
@@ -1197,7 +1208,6 @@ function Shell({ onReady }: { onReady?: () => void }) {
   const bigPictureBootChecked = useRef(false);
   const uiScaleRef = useRef(settings.uiScale);
   const { activeProfile } = useProfiles();
-  const activeProfileForMusic = activeProfile?.id ?? null;
   const kid = activeProfile?.kid ?? null;
   const preview = useThemePreview();
   useEffect(() => {
@@ -1226,6 +1236,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
   const touchApp = isMobilePhoneLayout();
   const mobilePreview = usePhoneShell();
   const layout = mobilePreview ? "mobile-preview" : kid ? "sidebar" : baseLayout;
+  const { room: sidebarRoom } = useSidebarRoom();
   const themeHasTopbar =
     mobilePreview ||
     layout === "sidebar" ||
@@ -1236,7 +1247,9 @@ function Shell({ onReady }: { onReady?: () => void }) {
 
   // Avoid mounting a second feed underneath Big Picture, including the first
   // render before the launch effect enters it. Standard still mounts on exit.
-  const standardCovered = isTvBuild() && bigPicture && !picker;
+  const bpPicker =
+    bigPicture && !!picker && !playbackCoversBigPicture({ player: !!player, picker, stackKinds });
+  const standardCovered = isTvBuild() && bigPicture && (!picker || bpPicker);
   const skipStandardHome =
     isTvBuild() &&
     (bigPicture ||
@@ -1254,9 +1267,15 @@ function Shell({ onReady }: { onReady?: () => void }) {
     onReady?.();
   }, [onReady, topKind, skipStandardHome]);
 
+  const backFromPage = useCallback(() => {
+    // As "Back" in the source list, which ends on the title and not where playback began.
+    if (picker && !hasBackHandlers()) exitPickerToDetail(picker.meta);
+    else goBack();
+  }, [goBack, picker, exitPickerToDetail]);
+
   useEffect(() => {
     if (!isAndroid() || (!touchApp && !isAndroidTvBuild())) return;
-    const bpBack = bigPicture && !player && !picker;
+    const bpBack = bigPicture && !player && (!picker || bpPicker);
     // Back from any other tab leads Home. Home, or a child's start page, leaves Android's own
     // task switching in place.
     const atHome = topKind === (kid ? "kids" : "home");
@@ -1279,7 +1298,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
           settleFocusAfterPress();
           const leave = () => {
             if (searchOpen) setSearchOpen(false);
-            else if (!requestAppBack(canGoBack || hasBackHandlers(), goBack) && !atHome)
+            else if (!requestAppBack(canGoBack || hasBackHandlers(), backFromPage) && !atHome)
               setView(kid ? "kids" : "home");
           };
           if (!closeTopBackLayer(leave)) leave();
@@ -1301,7 +1320,8 @@ function Shell({ onReady }: { onReady?: () => void }) {
     player,
     picker,
     canGoBack,
-    goBack,
+    bpPicker,
+    backFromPage,
     searchOpen,
     setSearchOpen,
     setView,
@@ -1309,7 +1329,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
     kid,
   ]);
 
-  // Page navigation is off while the source list is up, so Escape needs its own way out.
+  // Where page navigation is switched off, Escape in the source list needs its own way out.
   const listOnTop = topKind === "picker" && !bigPicture;
   useEffect(() => {
     if (!listOnTop) return;
@@ -1322,7 +1342,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
       event.preventDefault();
       const field = event.target instanceof HTMLElement ? event.target : null;
       if (isEditable(field)) field?.blur();
-      else requestAppBack(true, goBack);
+      else stepBack(true, backFromPage);
     };
     window.addEventListener("keydown", before, true);
     window.addEventListener("keydown", onKey);
@@ -1330,11 +1350,12 @@ function Shell({ onReady }: { onReady?: () => void }) {
       window.removeEventListener("keydown", before, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [listOnTop, goBack]);
+  }, [listOnTop, backFromPage]);
 
-  const handleTvBack = useCallback(() => {
-    return requestAppBack(canGoBack || topKind !== "home" || hasBackHandlers(), goBack);
-  }, [goBack, canGoBack, topKind]);
+  const handleTvBack = useCallback(
+    () => stepBack(canGoBack, backFromPage),
+    [canGoBack, backFromPage],
+  );
 
   const handleTvBackToNav = useCallback(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
@@ -1386,17 +1407,23 @@ function Shell({ onReady }: { onReady?: () => void }) {
   }, [settings.uiScale, settings.bigPictureAutoStart, kid]);
 
   useKeyboardNavigation({
-    enabled: settings.tvNavigation && !player && !picker && !bigPicture,
+    enabled: settings.tvNavigation && !playsInHarbor(player) && !bigPicture,
     wrap: false,
     onBack: handleTvBack,
     onBackToNav: handleTvBackToNav,
   });
 
+  const page = `${topKind} ${meta?.id ?? ""}`;
+  const lastPage = useRef({ page, navDepth });
   useEffect(() => {
-    if (!settings.tvNavigation || searchOpen || bigPicture) return;
-    // The source list and the player move their own focus, but leaving them is still a return.
-    setTvPage(`${topKind}:${meta?.id ?? ""}`);
-    if (topKind === "player" || picker) return;
+    const last = lastPage.current;
+    lastPage.current = { page, navDepth };
+    turnTvPage(
+      navDepth,
+      navDepth < last.navDepth || (navDepth === last.navDepth && page === last.page),
+    );
+    if (!settings.tvNavigation || searchOpen || topKind === "player" || picker || bigPicture)
+      return;
     const active = document.activeElement;
     const webOS = isTvBuild();
     if (
@@ -1412,23 +1439,15 @@ function Shell({ onReady }: { onReady?: () => void }) {
     const tryFocus = () => {
       const current = document.activeElement;
       if (current instanceof HTMLElement && current !== document.body && isVisible(current)) {
-        endTvPageReturn();
         return;
       }
       if (webOS && current instanceof HTMLElement && current !== document.body) current.blur();
-      // The page may still be filling in, so the control it was left through gets half a second.
-      if (tvPageReturning()) {
-        if (focusTvPageReturn(attempts >= 5)) return;
-        if (attempts++ < 5) {
-          timerId = window.setTimeout(tryFocus, 100);
-          return;
-        }
-      }
-      focusTvPageDefault(attempts >= 10);
+      // A page drawn anew needs a moment until it stands where it was scrolled to.
+      focusTvPageDefault({ wait: attempts < 15, navFallback: attempts >= 10 });
       const after = document.activeElement;
       if (
         (!after || after === document.body || !isVisible(after as HTMLElement)) &&
-        attempts++ < 10
+        attempts++ < 25
       ) {
         timerId = window.setTimeout(tryFocus, 100);
       }
@@ -1439,7 +1458,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
       cancelFocus();
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [settings.tvNavigation, topKind, meta?.id, searchOpen, picker, bigPicture]);
+  }, [settings.tvNavigation, topKind, navDepth, page, searchOpen, picker, bigPicture]);
 
   useEffect(() => {
     SFX.setTheme(settings.soundTheme);
@@ -1524,6 +1543,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
     startWriteQueueFlusher();
     return startMaintenance();
   }, []);
+  useEffect(startMarksRetry, []);
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -1639,7 +1659,8 @@ function Shell({ onReady }: { onReady?: () => void }) {
       if (!shouldHandleGlobalKeyboardEvent(e)) return;
       if (findHotkeyMatch(e, settings.hotkeys ?? {}, "Global") !== "globalSettingsOpen") return;
       e.preventDefault();
-      if (player || document.querySelector('[data-harbor-multiview-active="true"]')) return;
+      if (playsInHarbor(player)) return;
+      if (document.querySelector('[data-harbor-multiview-active="true"]')) return;
       e.stopPropagation();
       if (e.repeat) return;
       openSettings();
@@ -1836,7 +1857,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
   }, [topKind, settings.hideContent.anime, setView]);
 
   useEffect(() => {
-    if (!kid || player) return;
+    if (!kid || playsInHarbor(player)) return;
     const allowed =
       topKind === "kids" ||
       topKind === "meta" ||
@@ -1867,6 +1888,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
     if (!playerActive) void exitWindowFullscreenOnPlayerClose();
   }, [playerActive]);
   const pickerTop = topKind === "picker";
+  useWholeWindow(!playerActive && !pickerTop);
   const personTop = topKind === "person";
   const profileTop = topKind === "profile";
   const feedTop = topKind === "feed";
@@ -1978,6 +2000,12 @@ function Shell({ onReady }: { onReady?: () => void }) {
     });
   }, [topKind]);
 
+  const pagesRef = useRef<HTMLDivElement>(null);
+  // A TV keeps the old page by itself while the next one is built (setView), and both laid out at
+  // once are too much for it.
+  const handsOver = !isTvBuild() && !playerActive && !pickerTop && !bigPicture && !immersive;
+  usePageHandover(pagesRef, handsOver);
+
   const layer = (top: boolean) => (top ? "contents harbor-layer-active" : "hidden");
   const parkLayer = (top: boolean) =>
     top
@@ -2039,11 +2067,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
       );
     }
   }, [musicEnabled, settings.musicArtworkAppIcon]);
-  useEffect(() => {
-    if (musicEnabled) {
-      void import("@/lib/music/player").then(({ resetMusicForProfile }) => resetMusicForProfile());
-    }
-  }, [musicEnabled, activeProfileForMusic]);
+  useMusicOfWhoeverIsThere(musicEnabled);
 
   const overlayPinned = useOverlayPinned();
   // A quick return from a sidebar catalog can reuse Home's feeds and
@@ -2172,7 +2196,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
         data-mobile-chrome={mobileNavigationVisible ? "" : undefined}
         data-mobile-page={mobilePreview ? topKind : undefined}
         data-sidebar-rail={
-          sidebarShown && settings.sidebarCollapsed && !chromeHidden ? "" : undefined
+          sidebarShown && sidebarRoom === "strip" && !chromeHidden ? "" : undefined
         }
         data-games-library={gamesTop ? "" : undefined}
         data-games-layout={gamesTop ? layout : undefined}
@@ -2196,6 +2220,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
           }
         }}
         data-kids={kidsTop || kid ? "on" : undefined}
+        data-row-cards={settings.rowCardStyle}
         className={`relative flex h-full ${mobilePreview ? "flex-col" : ""}`}
       >
         {/* Keep catalog effects alive so returning from Big Picture doesn't
@@ -2311,6 +2336,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
             <HybridTitleBar suppressed={playerActive || immersive || chromeHidden} />
           )}
           <div
+            ref={pagesRef}
             data-webos-starting-home={skipStandardHome && topKind === "home" ? "" : undefined}
             className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${playerActive ? "invisible" : ""}`}
           >
@@ -2809,7 +2835,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
                 </Suspense>
               </div>
             )}
-            {pickerAlive && picker && (
+            {pickerAlive && picker && !bpPicker && (
               <div {...layerProps(pickerTop)}>
                 <Suspense fallback={null}>
                   <PlayPicker
@@ -2824,12 +2850,13 @@ function Shell({ onReady }: { onReady?: () => void }) {
                     resume={picker.resume}
                     remote={picker.remote}
                     continuation={picker.continuation}
+                    startPositionMs={picker.startPositionMs}
                     playerActive={playerActive}
                   />
                 </Suspense>
               </div>
             )}
-            {pickerTop && !themeHasTopbar && (
+            {pickerTop && !bpPicker && !themeHasTopbar && (
               <div className="fixed end-3 top-3 z-[120]">
                 <WindowControls />
               </div>
@@ -2837,7 +2864,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
             {!immersive && !settingsTop && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-24 bg-gradient-to-b from-canvas/85 via-canvas/40 to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 z-[31] h-24 bg-gradient-to-b from-canvas/85 via-canvas/40 to-transparent"
               />
             )}
             {showStandardNav &&
@@ -2859,20 +2886,17 @@ function Shell({ onReady }: { onReady?: () => void }) {
             {!immersive && layout === "rail" && !settingsTop && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-canvas/90 via-canvas/40 to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 z-[31] h-20 bg-gradient-to-b from-canvas/90 via-canvas/40 to-transparent"
               />
             )}
           </div>
         </div>
         {mobileNavigationVisible && <MobileDesktopNavigation preloadView={preloadMobileView} />}
-        {!kid && <PairedDestination key={activeProfileForMusic} />}
+        {!kid && <PairedDestination key={activeProfile?.id ?? null} />}
         {!touchApp && <GameLibraryDock visible={quickLibraryVisible && !gamesTop} />}
         {player && (
           <Suspense fallback={null}>
-            <PlayerView
-              key={player.meta.id.startsWith("iptv:") ? "player-live" : `player-${player.meta.id}`}
-              src={player}
-            />
+            <PlayerView key={playerKey(player)} src={player} />
           </Suspense>
         )}
         {bigPicture && (
@@ -2888,7 +2912,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
         <SportsReminderLoop />
         <MemoryHud />
         <TabHotkeys />
-        {!player && <OfflineBanner />}
+        <OfflineBanner isHidden={playsInHarbor(player)} />
       </div>
     </GameAccessProvider>
   );

@@ -62,6 +62,7 @@ const MetaRow = memo(function MetaRow({
         </div>
         {description && (
           <span
+            dir="auto"
             data-search-result-summary
             className="line-clamp-2 text-[12.5px] leading-snug text-ink-subtle"
           >

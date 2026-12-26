@@ -33,6 +33,12 @@ function fixture(initial: any[], transition?: (render: () => void) => void) {
   const rowScrollMem = { current: new Map([["home:popular", 560]]) };
   const names = [
     "STACK_MAX",
+    "KEEP_ROW_PLACES",
+    "frameKey",
+    "rowsNamedAfter",
+    "places",
+    "returnTo",
+    "beginAtTop",
     "saveScrollBeforeNavigation",
     "pushFrame",
     "pop",
@@ -53,6 +59,7 @@ function fixture(initial: any[], transition?: (render: () => void) => void) {
     navigateUnderPreview,
     previewPageStack,
     useCallback: (fn: any) => fn,
+    useRef: (current: any) => ({ current }),
     isWebOsTv: () => !!transition,
     isTvBuild: () => !!transition,
     startTransition: transition,

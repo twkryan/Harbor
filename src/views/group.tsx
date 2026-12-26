@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { chosen } from "@/lib/chosen";
 import { useT } from "@/lib/i18n";
 import { currentAuthor } from "@/lib/theme-auth";
 import { useView } from "@/lib/view";
@@ -106,13 +107,13 @@ export function GroupView({
               onJoin={() => void g.join()}
               onLeave={() => void g.leave()}
               onInvite={() => setInviting(true)}
-              onPhoto={(blob) => void g.changePhoto(blob)}
+              onPhoto={(file) => void g.changePhoto(file)}
               onOpenProfile={onOpenProfile}
             />
 
             {g.error && (
               <p className="mt-4 rounded-md bg-danger/15 px-3 py-2 text-[12.5px] text-danger">
-                {g.error}
+                {t(g.error)}
               </p>
             )}
 
@@ -131,6 +132,7 @@ export function GroupView({
                   className={`relative flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap sm:h-9 rounded-full px-4 text-[13px] font-semibold transition-colors duration-150 ${
                     tab === x.key ? "bg-elevated text-ink" : "text-ink-subtle hover:text-ink-muted"
                   }`}
+                  {...chosen(tab === x.key)}
                 >
                   {x.label}
                   {x.count !== undefined && x.count > 0 && (

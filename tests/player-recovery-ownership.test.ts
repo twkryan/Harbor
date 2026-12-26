@@ -6,6 +6,8 @@ import { isLocalUrl } from "../src/lib/player/local-url.ts";
 import { emptySnapshot } from "../src/lib/player/bridge.ts";
 import { continuationAppliesToSource } from "../src/lib/player/continue-playback";
 import { playbackSourceKey } from "../src/lib/playback-history";
+import { isTruncatedEnd } from "../src/lib/player/playback-end.ts";
+import { openNextSource } from "../src/views/player/next-source.ts";
 import { playerLoadIdentity } from "../src/lib/player/load-identity";
 
 function deferred<T = any>() {
@@ -30,6 +32,7 @@ function recoveryHarness() {
     timer = 0,
     actorCurrent = true;
   let pending: Array<{ i: number; deps?: unknown[]; run: () => any }> = [];
+  const onClock = new Set<() => void>();
   const timeouts = new Map<number, { run: () => void; delay: number }>();
   const same = (a?: unknown[], b?: unknown[]) =>
     !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
@@ -72,13 +75,20 @@ function recoveryHarness() {
   const debridRequests: Array<{ args: any[]; job: ReturnType<typeof deferred> }> = [];
   const probes: Array<ReturnType<typeof deferred>> = [],
     pickers: any[][] = [],
-    cleared: any[][] = [];
+    cleared: any[][] = [],
+    marked: any[] = [];
   const dependencies = {
     getPlaybackPosition: () => position,
     getPlaybackBuffered: () => 0,
     usePlaybackFlag: (read: () => boolean) => read(),
+    subscribePlaybackClock: (cb: () => void) => {
+      onClock.add(cb);
+      return () => onClock.delete(cb);
+    },
     isLocalUrl,
-    isTruncatedEnd: () => false,
+    isTruncatedEnd,
+    markSourceDead: (src: any) => marked.push(src),
+    openNextSource,
     clearOnePickerCache: (...args: any[]) => cleared.push(args),
     isPlaybackActorCurrent: () => actorCurrent,
     continuationAppliesToSource,
@@ -151,6 +161,7 @@ function recoveryHarness() {
     inRoom: false,
     debrids: [],
     selfFrameReadyRef: { current: false },
+    exitPlayback() {},
     openPicker: (...args: any[]) => pickers.push(args),
     engineFailure: false,
     isP2pEngine: false,
@@ -184,6 +195,7 @@ function recoveryHarness() {
     probes,
     pickers,
     cleared,
+    marked,
     actorCurrent: (current: boolean) => {
       actorCurrent = current;
     },
@@ -207,6 +219,7 @@ function recoveryHarness() {
     },
     clock: (pos: number) => {
       position = pos;
+      for (const tell of onClock) tell();
     },
     next: (url = "https://media.test/b.mkv") =>
       render({
@@ -483,6 +496,38 @@ test("a same-source reload targets the stream playing now with headers only for 
   }
 });
 
+test("every retry of a video that never started keeps the position it was to resume at", async () => {
+  const h = recoveryHarness();
+  const pendingStartRef = { current: 1200 as number | null };
+  h.render({ pendingStartRef });
+  h.fail();
+  h.cycle();
+  h.proxyRequests[0].job.resolve({ url: "https://proxy.test/current" });
+  await settle();
+  h.cycle();
+  h.proxyRequests[1].job.resolve({ url: "https://proxy.test/remuxed" });
+  await settle();
+  const starts = h.bridge.loads.map((load) => load.startAtSec);
+  assert.deepEqual(starts, [1200, 1200, 1200]);
+
+  const debrid = recoveryHarness();
+  const src = { ...debrid.params.src, streamRef: { infoHash: "fixture-hash" } };
+  debrid.render({ src, debrids: [{}], pendingStartRef });
+  debrid.fail();
+  debrid.debridRequests[0].job.resolve({
+    ok: true,
+    via: "fixture",
+    data: { url: "https://d.test" },
+  });
+  await settle();
+  assert.equal(debrid.bridge.loads[0].startAtSec, 1200);
+
+  const fresh = recoveryHarness();
+  fresh.render({ pendingStartRef: { current: null } });
+  fresh.fail();
+  assert.equal(fresh.bridge.loads[0].startAtSec, undefined);
+});
+
 test("normal proxy recovery still loads the current source", async () => {
   const h = recoveryHarness();
   h.fail();
@@ -528,6 +573,7 @@ test("normal debrid recovery retains the resolved URL and stream format", async 
     url: "https://debrid.test/current",
     subtitles: [],
     notWebReady: true,
+    startAtSec: undefined,
   });
 });
 
@@ -705,6 +751,38 @@ test("an exact-file startup timeout surfaces without opening a picker", () => {
   assert.equal(result.sourceError?.exhausted, true);
 });
 
+test("a link that holds no video says so in the window", async () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  const snap = { ...emptySnapshot, status: "error" as const, errorCode: "decode" as const };
+  h.render({ snap: { ...snap, errorNoVideo: true } });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap });
+  h.proxyRequests[0].job.reject(new Error("relay unavailable"));
+  await settle();
+  assert.equal(h.render().sourceError?.noVideo, true);
+});
+
+test("what the last source answered is not said of the next one", async () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  const snap = { ...emptySnapshot, status: "error" as const, errorCode: "decode" as const };
+  const answered = { ...snap, errorNoVideo: true, errorHttpStatus: 404 };
+  h.render({ snap: answered });
+  h.render({ src: { ...h.params.src, url: "https://media.test/next.mkv" }, snap: answered });
+  // The next one has all its tries: once more as it is, and then through Harbor.
+  for (const _try of [1, 2]) {
+    h.render({ snap: { ...emptySnapshot, status: "loading" } });
+    h.render({ snap });
+  }
+  h.proxyRequests.at(-1)!.job.reject(new Error("relay unavailable"));
+  await settle();
+  const error = h.render().sourceError;
+  assert.ok(error);
+  assert.ok(!error.noVideo);
+  assert.equal(error.status, 0);
+});
+
 test("a restored source merges its file identity into the fallback selection", () => {
   const h = recoveryHarness();
   const fileIdentity = {
@@ -754,6 +832,26 @@ test("server transcoding activates for the current failed source and keeps its b
   assert.equal(h.bridge.destroyed, 0);
   assert.equal(h.bridgeRef.current, h.bridge);
   assert.equal(h.render().transcodedUrl, "transcode:http://127.0.0.1:11470/a");
+});
+
+test("a converted version gets its own chance before another source is tried", async () => {
+  const t = recoveryHarness();
+  t.fail();
+  t.cycle();
+  t.proxyRequests[0].job.resolve({ url: "https://proxy.test/a" });
+  await settle();
+  t.cycle();
+  t.proxyRequests[1].job.resolve({ url: "https://proxy.test/remuxed" });
+  await settle();
+  t.cycle();
+  t.probes[0].resolve(true);
+  await settle();
+  const { transcodedUrl } = t.fail();
+  assert.equal(transcodedUrl, "transcode:https://media.test/a.mkv");
+  assert.equal(t.pickers.length, 0);
+  assert.equal(t.bridge.destroyed, 0);
+  t.cycle();
+  assert.equal(t.pickers.length, 1);
 });
 
 test("manual source recovery failure does not silently choose another title or stream", async () => {
@@ -807,6 +905,188 @@ test("a failure after playback started is not auto-retried", () => {
   assert.equal(h.pickers.length, 0, "no source switch");
 });
 
+/** A film that ran to this second, as the player sees it. */
+function running(patch: any = {}, at = 42) {
+  const h = recoveryHarness();
+  h.render(patch);
+  h.render({
+    snap: { ...emptySnapshot, status: "playing", firstFrameReady: true, durationSec: 900 },
+  });
+  h.clock(at);
+  return h;
+}
+const brokenOff = { ...emptySnapshot, status: "error", errorCode: "decode", firstFrameReady: true };
+const early = { ...emptySnapshot, status: "ended", firstFrameReady: true, durationSec: 900 };
+
+for (const [who, patch] of [
+  ["picked by Harbor", { instantPlay: true }],
+  ["picked by hand", { instantPlay: false }],
+  ["in a room", { inRoom: true, instantPlay: false }],
+] as const)
+  test(`a source ${who} that breaks off in the middle says so and knows the place`, () => {
+    const h = running(patch);
+    // mpv has put its clock back by the time the failure is told.
+    h.clock(0);
+    h.render({ snap: brokenOff });
+    const { sourceError, placeMs } = h.render();
+    assert.equal(sourceError?.brokeOff, true);
+    assert.equal(placeMs, 42_000);
+    assert.equal(h.pickers.length, 0);
+    h.render({ snap: { ...brokenOff, status: "paused" } });
+    assert.ok(h.render().sourceError, "a pause does not take the window away");
+  });
+
+test("a source that ends too early again goes on with the next one, from the same place", () => {
+  const h = running();
+  h.render({ snap: early });
+  assert.equal(h.bridge.loads[0].startAtSec, 42);
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: early });
+  assert.equal(h.pickers.length, 1);
+  assert.equal(h.pickers[0][2].startPositionMs, 42_000);
+});
+
+test("a source that is gone when it is opened again leads on from the same place", () => {
+  const h = running();
+  h.render({ snap: early });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: noLongerThere });
+  assert.equal(h.pickers[0]?.[2].startPositionMs, 42_000);
+});
+
+test("picked by hand, a source that ends too early twice ends in the window", () => {
+  const h = running({ instantPlay: false });
+  h.render({ snap: early });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: early });
+  h.render();
+  assert.equal(h.render().sourceError?.brokeOff, true);
+  assert.equal(h.render().placeMs, 42_000);
+});
+
+test("the last source of a try that breaks off ends in the window, not in black", () => {
+  const h = running();
+  h.render({ src: { ...h.params.src, attempt: 4 } });
+  h.render({ snap: early });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: early });
+  assert.equal(h.pickers.length, 0);
+  h.render();
+  assert.ok(h.render().sourceError);
+});
+
+test("a file of one's own that cannot be read says so, at the start and in the middle", () => {
+  const src = { url: "file:///film.mkv", meta: { id: "tt100", type: "movie" }, subtitles: [] };
+  const middle = running({ src });
+  middle.render({ snap: early });
+  assert.equal(middle.render().sourceError?.brokeOff, true);
+  assert.equal(middle.bridge.loads.length, 0);
+  const start = recoveryHarness();
+  start.render({ src, instantPlay: false, stremioServerTranscode: false });
+  start.fail();
+  start.cycle();
+  assert.ok(start.render().sourceError);
+});
+
+test("a download Harbor picked that cannot be opened still leads to the list", () => {
+  const h = recoveryHarness();
+  const src = { url: "file:///film.mkv", meta: { id: "tt100", type: "movie" }, subtitles: [] };
+  h.render({ src, stremioServerTranscode: false });
+  h.fail();
+  h.cycle();
+  assert.equal(h.pickers[0]?.[2].attempt, 1);
+});
+
+test("a place handed over is handed on when the next source does not start", () => {
+  const h = recoveryHarness();
+  h.render({ src: { ...h.params.src, startPositionMs: 42_000 } });
+  assert.equal(h.render().placeMs, 42_000);
+  h.render({ snap: noLongerThere });
+  assert.equal(h.pickers[0][2].startPositionMs, 42_000);
+});
+
+test("a place that was asked for but never seen is no break in the middle", () => {
+  const h = recoveryHarness();
+  h.clock(45);
+  h.clock(0);
+  h.fail();
+  assert.equal(h.bridge.loads.length, 1, "the usual tries go on");
+  assert.equal(h.render().sourceError, null);
+});
+
+test("the old file's clock is not the place of the episode that follows it", () => {
+  const h = running();
+  // It goes on while the new one's start place is looked up.
+  h.render({ src: { ...h.params.src, url: "https://media.test/b.mkv" } });
+  h.clock(43);
+  h.render({ snap: { ...h.params.snap, status: "paused" } });
+  h.clock(0);
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: noLongerThere });
+  assert.equal(h.pickers.length, 1, "the usual way on, no window about a break");
+  assert.equal(h.pickers[0][2].startPositionMs, undefined);
+});
+
+test("the episode that follows in the same player has a place of its own", () => {
+  const h = running();
+  h.render({ src: { ...h.params.src, url: "https://media.test/b.mkv" } });
+  const film = h.params.snap;
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: film });
+  h.clock(20);
+  h.render({ snap: brokenOff });
+  assert.equal(h.render().sourceError?.brokeOff, true);
+  assert.equal(h.render().placeMs, 20_000);
+});
+
+test("a stream that breaks off and never comes back when opened again is given up", () => {
+  const h = running({ instantPlay: false });
+  h.runTimeouts(70000);
+  h.render({ snap: early });
+  h.clock(0);
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  assert.equal(h.render().sourceError, null);
+  h.runTimeouts(70000);
+  assert.ok(h.render().sourceError);
+  assert.equal(h.render().placeMs, 42_000);
+});
+
+test("a stream that comes back after a break may go on", () => {
+  const h = running({ instantPlay: false });
+  h.render({ snap: early });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({
+    snap: { ...emptySnapshot, status: "playing", firstFrameReady: true, durationSec: 900 },
+  });
+  h.runTimeouts(70000);
+  assert.equal(h.render().sourceError, null);
+});
+
+test("opened again and over at once, without a length, is a second break", () => {
+  const h = running({ instantPlay: false });
+  h.render({ snap: early });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: { ...emptySnapshot, status: "ended" } });
+  assert.equal(h.render().sourceError?.brokeOff, true);
+});
+
+test("a source is marked when it is refused in the middle or breaks off twice, not at a first break", () => {
+  const marked = (...snaps: any[]) => {
+    const h = running({ instantPlay: false });
+    for (const snap of snaps) h.render({ snap });
+    return h.marked.length;
+  };
+  assert.equal(marked(brokenOff), 0);
+  assert.equal(marked(noLongerThere), 1);
+  assert.equal(marked(early, { ...emptySnapshot, status: "loading" }, early), 1);
+});
+
+test("the place belongs to one opening", () => {
+  const h = running();
+  h.next();
+  assert.equal(h.render().placeMs, undefined);
+});
+
 test("slow first frames before playback starts are not reported as a dead source", () => {
   const h = recoveryHarness();
   const realNow = Date.now;
@@ -848,10 +1128,91 @@ test("a source error raised during playback clears when the stream is running", 
     now += 20_000;
     h.render({ src: { ...h.params.src, subtitles: [] }, snap: { ...playing } });
     assert.equal(h.render().sourceError?.status, 0);
+    assert.equal(h.marked.length, 0, "a slow start is no proof against a source somebody chose");
     assert.equal(h.render().sourceError, null);
   } finally {
     Date.now = realNow;
   }
+});
+
+const noLongerThere = {
+  ...emptySnapshot,
+  status: "error",
+  errorCode: "decode",
+  errorHttpStatus: 404,
+};
+
+test("a link the provider no longer has is not tried in other ways first", () => {
+  for (const instantPlay of [false, true]) {
+    const h = recoveryHarness();
+    h.render({ instantPlay });
+    h.render({ snap: noLongerThere });
+    assert.equal(h.bridge.loads.length, 0, "no same-URL reload");
+    assert.equal(h.proxyRequests.length, 0, "no proxy retry");
+    assert.equal(h.pickers.length, instantPlay ? 1 : 0);
+    if (!instantPlay) assert.equal(h.render().sourceError?.status, 404);
+  }
+});
+
+test("a refusal that is told before the start is still known when time runs out", () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  h.render({ snap: { ...emptySnapshot, status: "loading", errorHttpStatus: 403 } });
+  h.runTimeouts(70000);
+  assert.equal(h.render().sourceError?.status, 403);
+});
+
+test("another debrid is still asked for a file that one no longer has", () => {
+  const h = recoveryHarness();
+  h.render({ src: { ...h.params.src, streamRef: { infoHash: "fixture-hash" } }, debrids: [{}] });
+  h.render({ snap: noLongerThere });
+  assert.equal(h.debridRequests.length, 1);
+  assert.equal(h.pickers.length, 0);
+});
+
+test("the window tells the provider's own answer, not that of Harbor's later tries", async () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  h.render({ snap: { ...noLongerThere, errorHttpStatus: 403 } });
+  h.render({ snap: { ...emptySnapshot, status: "loading" } });
+  h.render({ snap: { ...noLongerThere, errorHttpStatus: 502 } });
+  h.proxyRequests[0].job.reject(new Error("fixture proxy unavailable"));
+  await settle();
+  assert.equal(h.render().sourceError?.status, 403);
+});
+
+test("an answer Harbor got around is not told when a later stream fails", () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  h.render({ snap: { ...noLongerThere, errorHttpStatus: 403 } });
+  h.render({ snap: { ...emptySnapshot, status: "playing", firstFrameReady: true } });
+  h.render({ snap: noLongerThere });
+  assert.equal(h.render().sourceError?.status, 404);
+});
+
+test("only the source this player was opened with is marked, not a stream switched to by hand", () => {
+  for (const [playing, marked] of [
+    ["https://media.test/a.mkv", 1],
+    ["https://other.test/b.mkv", 0],
+  ] as const) {
+    const h = recoveryHarness();
+    h.render({ activeUrlRef: { current: playing } });
+    h.render({ snap: noLongerThere });
+    assert.equal(h.pickers.length, 1);
+    assert.equal(h.marked.length, marked);
+  }
+});
+
+test("a later source does not get the answer of the one before", async () => {
+  const h = recoveryHarness();
+  h.render({ instantPlay: false });
+  h.render({ snap: noLongerThere });
+  h.next();
+  h.fail();
+  h.cycle();
+  h.proxyRequests[0].job.reject(new Error("fixture proxy unavailable"));
+  await settle();
+  assert.equal(h.render().sourceError?.status, 0);
 });
 
 test("an in-place switch makes debrid failover use the switched source", () => {

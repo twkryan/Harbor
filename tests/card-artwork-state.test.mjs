@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { animeArtworkKind } from "../src/lib/providers/anime-format.ts";
+import { recentFailures } from "../src/lib/recent-failures.ts";
 
 function load(file, mocks) {
   const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -81,6 +82,7 @@ function artworkFixture(lookup) {
   const { TvCardArtwork } = load("src/components/tv-card.tsx", {
     react: h.react,
     "react/jsx-runtime": runtime,
+    "@/components/title-logo": { TitleLogo: "img" },
     "@/lib/settings": { useSettings: () => ({ settings: {} }) },
     "@/lib/i18n": { useT: () => (text) => text },
     "@/lib/card-anime": { isCardAnimeId: (id) => /^(kitsu|mal|anilist|anidb|simkl):/.test(id) },
@@ -265,6 +267,7 @@ function metadataFixture(remote = async () => [], local = []) {
       addonAccepts: (a, resource) => a.manifest.resources.includes(resource),
     },
     "./addon-store": { loadInstalled: () => local, filterEnabled: (items) => items },
+    "./recent-failures": { recentFailures },
   });
 }
 

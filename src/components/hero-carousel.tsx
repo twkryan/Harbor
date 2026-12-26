@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { observe, usePageVisible } from "@/lib/visibility";
+import { keysAreIn } from "@/lib/keyboard-navigation/geometry";
+import { usePageInSight } from "@/lib/page-in-sight";
+import { observe } from "@/lib/visibility";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { isRtl, useT, useUiLanguage } from "@/lib/i18n";
 import { isTvBuild } from "@/lib/platform";
@@ -53,7 +55,7 @@ export function HeroCarousel({
   const [dragging, setDragging] = useState(false);
   const [offset, setOffset] = useState(0);
   const [inViewport, setInViewport] = useState(true);
-  const pageVisible = usePageVisible();
+  const pageInSight = usePageInSight();
   const { settings } = useSettings();
   const t = useT();
   const rtl = isRtl(useUiLanguage());
@@ -101,10 +103,12 @@ export function HeroCarousel({
   const downRef = useRef(false);
 
   useEffect(() => {
-    if (paused || dragging || !inViewport || !pageVisible || slides.length < 2) return;
+    if (paused || dragging || !inViewport || !pageInSight || slides.length < 2) return;
     if (settings.heroTrailerAudio) return;
     const id = setInterval(
-      () => setActive((a) => (a + 1) % slides.length),
+      () => {
+        if (!keysAreIn(viewportRef.current)) setActive((a) => (a + 1) % slides.length);
+      },
       billboard ? BILLBOARD_ROTATE_MS : ROTATE_MS,
     );
     return () => clearInterval(id);
@@ -112,7 +116,7 @@ export function HeroCarousel({
     paused,
     dragging,
     inViewport,
-    pageVisible,
+    pageInSight,
     slides.length,
     settings.heroTrailerAudio,
     billboard,
@@ -305,6 +309,7 @@ export function HeroCarousel({
                 key={`${s.meta.id}-${i}`}
                 dir={rtl ? "rtl" : "ltr"}
                 aria-hidden={!isActive}
+                inert={!isActive}
                 className={`w-full shrink-0 ${billboard ? "[grid-area:1/1]" : ""}`}
                 style={slideStyle(isActive, distance)}
               >
@@ -344,6 +349,7 @@ export function HeroCarousel({
               className="group/hl absolute inset-y-0 start-0 z-30 my-auto flex h-14 w-14 items-center justify-center"
             >
               <NavChevron
+                physical
                 dir="left"
                 size={40}
                 className="text-white/90 opacity-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] transition-all duration-200 group-hover/hl:opacity-100 group-active/hl:scale-90"
@@ -358,6 +364,7 @@ export function HeroCarousel({
               className="group/hr absolute inset-y-0 end-0 z-30 my-auto flex h-14 w-14 items-center justify-center"
             >
               <NavChevron
+                physical
                 dir="right"
                 size={40}
                 className="text-white/90 opacity-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] transition-all duration-200 group-hover/hr:opacity-100 group-active/hr:scale-90"
@@ -381,7 +388,7 @@ export function HeroCarousel({
               className={
                 compact
                   ? "grid h-6 min-w-5 place-items-center rounded-full"
-                  : `h-1.5 rounded-full transition-all duration-300 ${i === safeActive ? "w-12 bg-ink" : "w-6 bg-ink-muted/70 hover:bg-ink-muted"}`
+                  : `relative h-1.5 rounded-full transition-all duration-300 before:absolute before:-inset-x-1.25 before:-inset-y-2.5 ${i === safeActive ? "w-12 bg-ink" : "w-6 bg-ink-muted/70 hover:bg-ink-muted"}`
               }
             >
               {compact && (

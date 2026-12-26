@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode, useRef } from "react";
 import { getCustomThemes, subscribeCustomThemes } from "@/lib/custom-themes";
 import { useSettings } from "@/lib/settings";
 import {
+  DEFAULT_THEME,
   FEATURED_CUSTOM_THEMES,
   getThemeById,
   THEME_PRESETS,
@@ -144,7 +145,7 @@ function ThemeTab() {
           onClearCustom={() =>
             setTheme({
               customColors: null,
-              preset: theme.preset === "custom" ? "cool-grey" : theme.preset,
+              preset: theme.preset === "custom" ? DEFAULT_THEME.preset : theme.preset,
             })
           }
         />
@@ -196,6 +197,7 @@ function TypographyTab() {
   const t = useT();
   const { settings, update } = useSettings();
   const theme = settings.theme;
+  const fixedPair = getThemeById(theme.preset)?.fontPair;
 
   const setTheme = (patch: Partial<ThemeSettings>) => {
     update({ theme: { ...theme, ...patch } });
@@ -203,13 +205,18 @@ function TypographyTab() {
 
   return (
     <Section title={t("Typography")} bare>
-      <p className={`mb-3 max-w-[70ch] ${ROW_DESC}`}>
-        {t("Pick a display and body pairing, or upload your own font to use across Harbor.")}
-      </p>
+      {!fixedPair && (
+        <p className={`mb-3 max-w-[70ch] ${ROW_DESC}`}>
+          {t("Pick a display and body pairing, or upload your own font to use across Harbor.")}
+        </p>
+      )}
       <FontGrid
-        pairValue={theme.fontPair}
+        fixed={!!fixedPair}
+        pairValue={fixedPair ?? theme.fontPair}
         customValue={theme.customFontId ?? null}
-        onPickPair={(f) => setTheme({ fontPair: f, customFontId: null })}
+        onPickPair={(f) =>
+          setTheme({ fontPair: fixedPair ? theme.fontPair : f, customFontId: null })
+        }
         onPickCustom={(id) => setTheme({ customFontId: id })}
       />
     </Section>

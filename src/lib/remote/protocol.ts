@@ -371,7 +371,13 @@ export type RemoteServerMessage =
   | { t: "hello"; proto: number; server: "harbor-remote"; trust?: string }
   | { t: "ack"; id: string; ok: boolean; code?: string }
   | { t: "pong"; at: number }
-  | { t: "error"; message: string; code?: "unauthorized" | "remote-update-required" };
+  | {
+      t: "error";
+      message: string;
+      code?: "unauthorized" | "remote-update-required";
+      /** A change of the library: which services took it and which did not. */
+      library?: { updated: string[]; left: string[] };
+    };
 
 export type RemoteClientMessage =
   | { t: "cmd"; command: RemoteCommand; id?: string }
@@ -410,6 +416,7 @@ export function parseClientMessage(raw: string): RemoteClientMessage | null {
   try {
     const parsed = JSON.parse(raw) as RemoteClientMessage;
     if (!parsed || typeof parsed !== "object" || !("t" in parsed)) return null;
+    if ((parsed.t as string) === "harborSetup") return null;
     return parsed;
   } catch {
     return null;

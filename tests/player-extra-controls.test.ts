@@ -52,6 +52,7 @@ function loadExtras(
     "@/lib/use-reduced-motion": { useReducedMotion: () => false },
     "@/lib/platform": { isAndroid: () => android },
     "@/lib/player/overlay-dismiss": { watchOutsideMouseDown: () => () => {} },
+    "../menu-keys": { PlayerMenuKeys: () => null },
     "@/lib/settings": { useSettings: () => ({ settings: { hotkeys: {}, ...settings }, update }) },
     "@/lib/settings/defaults": { DEFAULT: { clipLengthSec: 30 } },
     "@/lib/seek-step": seekStep,

@@ -234,6 +234,8 @@ const music: Record<string, string> = {
   "music.rollingStone.error": "Liste konnte nicht geladen werden",
   "music.playlist.likeThis": "Ähnliche erstellen",
   "music.playlist.likeThisWorking": "Wird erstellt…",
+  "music.library.anotherListener":
+    "Das wurde nicht abgeschlossen, weil jetzt jemand anderes Harbor benutzt.",
   "music.playlist.likeThisName": "Wie {name}",
   "music.playlist.likeThisAsk": "Woraus soll sie schöpfen?",
   "music.playlist.likeThisFresh": "Nur für mich neue Musik",
@@ -520,7 +522,6 @@ const music: Record<string, string> = {
   "Unsynced lyrics": "Nicht synchronisierter Liedtext",
   "No lyrics for this track": "Kein Songtext für diesen Titel",
   Karaoke: "Karaoke",
-  Fullscreen: "Vollbild",
   Immersive: "Immersiv",
   "From the motion picture": "Aus dem Film",
   "music.playlist.save": "Speichern",

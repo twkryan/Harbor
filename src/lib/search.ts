@@ -19,6 +19,7 @@ import { loadStoredSettings } from "@/lib/settings/load";
 import { shouldUseEnglishTitle } from "@/lib/providers/tmdb/tmdb-title-fallback";
 import { aiTranslateOverviews, aiTranslateTitles } from "@/lib/metadata-ai-translation";
 import { safeFetch } from "@/lib/safe-fetch";
+import { decodeEntities } from "@/lib/html-text";
 import { anilistAnimeSearch } from "@/lib/anilist/browse";
 import { settleSearchSource } from "./search-request-guard";
 import type { MangaSummary } from "@/lib/manga/model";
@@ -103,12 +104,14 @@ export type SearchResults = {
   addons: AddonHit[];
   intent: SearchIntent;
   tmdbUnavailable?: boolean;
+  /** Nobody has the first place yet, and a source that can give it has not answered. */
+  topMatchPending?: boolean;
   tmdbFailed?: boolean;
 };
 
 export type SearchIntent =
-  | { kind: "year"; year: number; label: string }
-  | { kind: "genre"; genre: string; mediaType: "movie" | "tv"; label: string }
+  | { kind: "year"; year: number }
+  | { kind: "genre"; genre: string; mediaType: "movie" | "tv" }
   | null;
 
 export function searchLiveTvChannels(
@@ -223,7 +226,8 @@ async function kitsuAnimeSearch(
         year: at.startDate ? at.startDate.slice(0, 4) : null,
         poster: at.posterImage?.medium ?? at.posterImage?.large ?? null,
         background: at.coverImage?.large ?? null,
-        overview: at.synopsis ?? "",
+        // Plain text with a few HTML codes in it, so a "<" is a letter here and no tag.
+        overview: decodeEntities(at.synopsis ?? ""),
         score: at.averageRating ? Number(at.averageRating) / 10 : 0,
       };
     });
@@ -279,9 +283,13 @@ export async function searchAnime(
 export async function searchCinemeta(
   query: string,
   signal?: AbortSignal,
+  onUnanswered?: () => void,
 ): Promise<{ movies: Meta[]; series: Meta[]; failed?: boolean }> {
   signal?.throwIfAborted();
-  if (addonOnlyMetadata()) return { movies: [], series: [] };
+  if (addonOnlyMetadata()) {
+    onUnanswered?.();
+    return { movies: [], series: [] };
+  }
   const q = query.trim();
   if (q.length < 2) return { movies: [], series: [] };
   const fetchKind = async (type: "movie" | "series"): Promise<Meta[] | null> => {
@@ -289,9 +297,12 @@ export async function searchCinemeta(
     const res = await safeFetch(url, { headers: { Accept: "application/json" }, signal }).catch(
       () => null,
     );
-    if (!res || !res.ok) return null;
-    const data = (await res.json().catch(() => null)) as { metas?: Meta[] } | null;
-    return Array.isArray(data?.metas) ? data.metas.slice(0, 12) : null;
+    const data = res?.ok
+      ? ((await res.json().catch(() => null)) as { metas?: Meta[] } | null)
+      : null;
+    if (Array.isArray(data?.metas)) return data.metas.slice(0, 12);
+    onUnanswered?.();
+    return null;
   };
   const [movies, series] = await Promise.all([fetchKind("movie"), fetchKind("series")]);
   if (!movies && !series) return { movies: [], series: [], failed: true };
@@ -640,18 +651,18 @@ export function detectIntent(query: string): SearchIntent {
   const yearMatch = q.match(/^(19|20)\d{2}$/);
   if (yearMatch) {
     const year = parseInt(q, 10);
-    return { kind: "year", year, label: `Movies from ${year}` };
+    return { kind: "year", year };
   }
 
   const lower = q.toLowerCase();
   for (const [name] of Object.entries(MOVIE_GENRES)) {
     if (lower === name.toLowerCase() || lower === `${name.toLowerCase()} movies`) {
-      return { kind: "genre", genre: name, mediaType: "movie", label: `${name} movies` };
+      return { kind: "genre", genre: name, mediaType: "movie" };
     }
   }
   for (const [name] of Object.entries(TV_GENRES)) {
     if (lower === name.toLowerCase() || lower === `${name.toLowerCase()} shows`) {
-      return { kind: "genre", genre: name, mediaType: "tv", label: `${name} shows` };
+      return { kind: "genre", genre: name, mediaType: "tv" };
     }
   }
 

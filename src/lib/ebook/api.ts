@@ -1,5 +1,6 @@
 import { anilistRequest } from "@/lib/anilist/client";
 import { animeRelations } from "@/lib/anilist/relations";
+import { htmlToText } from "@/lib/html-text";
 import { getUiLanguage } from "@/lib/i18n";
 import { safeFetch } from "@/lib/safe-fetch";
 import { setItemWithRecovery } from "@/lib/storage-recovery";
@@ -431,11 +432,7 @@ function cacheMetadataForSources(sources: EBook[], metadata: EBook[], complete =
 }
 
 function clean(text: string | null): string {
-  return (text ?? "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n\s*\n+/g, "\n")
-    .trim();
+  return htmlToText((text ?? "").replace(/<br\s*\/?>/gi, "\n")).replace(/\n\s*\n+/g, "\n");
 }
 
 function fuzzyDate(value: RawEBook["startDate"]): string | undefined {
@@ -2390,16 +2387,27 @@ export async function ebookDetail(id: string): Promise<EBook | null> {
   return data.Media ? mapEBook(data.Media) : null;
 }
 
-const ebookAdaptationCache = new Map<string, Promise<EBookAdaptations>>();
+const EBOOK_ADAPTATIONS_AGAIN_AFTER_MS = 60 * 1000;
+const ebookAdaptationCache = new Map<
+  string,
+  { request: Promise<EBookAdaptations>; until: number }
+>();
 
 export function ebookAdaptations(ebook: EBook): Promise<EBookAdaptations> {
   const cacheKey = `${ebook.anilistId ?? ""}:${ebook.wikidataId ?? ""}:${identityTitleKey(
     ebook.seriesTitle || ebook.title,
   )}`;
   const cached = ebookAdaptationCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached && Date.now() < cached.until) return cached.request;
 
-  const request = (async () => {
+  let complete = true;
+  function unanswered<T>(value: T): () => T {
+    return () => {
+      complete = false;
+      return value;
+    };
+  }
+  const load = async (): Promise<EBookAdaptations> => {
     const result: EBookAdaptations = { manga: [], anime: [], liveAction: [] };
     const add = (
       kind: EBookAdaptationKind,
@@ -2424,7 +2432,7 @@ export function ebookAdaptations(ebook: EBook): Promise<EBookAdaptations> {
       );
       if (!duplicate) result[kind].push(item);
     };
-    const matchedMetadata = await fetchEBookMetadata([ebook]).catch(() => []);
+    const matchedMetadata = await fetchEBookMetadata([ebook]).catch(unanswered([]));
     const adaptationAnilistId =
       ebook.anilistId ?? matchedMetadata.find((metadata) => metadata.anilistId)?.anilistId;
     const adaptationWikidataId =
@@ -2456,7 +2464,7 @@ export function ebookAdaptations(ebook: EBook): Promise<EBookAdaptations> {
                 attributes?: { name?: string; fileName?: string };
               }>;
             }>;
-          }>(url.toString()).catch(() => null);
+          }>(url.toString()).catch(unanswered(null));
         })()
       : Promise.resolve(null);
 
@@ -2491,7 +2499,7 @@ export function ebookAdaptations(ebook: EBook): Promise<EBookAdaptations> {
           { id: adaptationAnilistId },
           undefined,
           true,
-        ).catch(() => null)
+        ).catch(unanswered(null))
       : Promise.resolve(null);
 
     const wikidata = adaptationWikidataId
@@ -2518,7 +2526,7 @@ SELECT DISTINCT ?adaptation ?label ?description ?image WHERE {
                 image?: { value?: string };
               }>;
             };
-          }>(url.toString()).catch(() => null);
+          }>(url.toString()).catch(unanswered(null));
         })()
       : Promise.resolve(null);
 
@@ -2610,7 +2618,7 @@ SELECT DISTINCT ?adaptation ?label ?description ?image WHERE {
     const seasonMetadata = await Promise.all(
       animeEdges.map(async (edge) => {
         const node = edge.node!;
-        const relations = await animeRelations(node.id).catch(() => []);
+        const relations = await animeRelations(node.id).catch(unanswered([]));
         const seasonFormats = new Set(["TV", "TV_SHORT", "ONA"]);
         const seasons = [
           ...(seasonFormats.has(node.format ?? "")
@@ -2692,9 +2700,11 @@ SELECT DISTINCT ?adaptation ?label ?description ?image WHERE {
       else if (/live.action|television|tv series|film|movie/.test(description))
         add("liveAction", adaptation);
     }
+    if (!complete) entry.until = Date.now() + EBOOK_ADAPTATIONS_AGAIN_AFTER_MS;
     return result;
-  })();
+  };
 
-  ebookAdaptationCache.set(cacheKey, request);
-  return request;
+  const entry = { request: load(), until: Number.POSITIVE_INFINITY };
+  ebookAdaptationCache.set(cacheKey, entry);
+  return entry.request;
 }

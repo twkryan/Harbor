@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { activeScopedProfileId } from "@/lib/active-profile-id";
+import { adultContentHidden, isAdultAnime } from "@/lib/addons-store/adult-filter";
+import { enrichAnimeCountry } from "@/lib/anime-filter";
 import { isTvBuild } from "@/lib/platform";
 import type { Meta } from "@/lib/cinemeta";
 import { subscribe as subscribeTaste } from "@/lib/discover/store";
@@ -34,6 +37,10 @@ const CAP = 24;
 const SEQUEL_ROLES = new Set(["sequel", "side_story", "parent_story", "spinoff", "spin_off"]);
 const VISIT_KEY = "harbor.anime.toppicks.visit.v1";
 const CACHE_KEY = "harbor.anime.toppicks.cache.v2";
+/** The library and the recommendations may come this much later than the first picks. */
+const SETTLE_MS = 15_000;
+/** What else is on the page does not wait longer than this for the picks. */
+const PATIENCE_MS = 2_000;
 
 function nextVisit(): number {
   try {
@@ -46,19 +53,27 @@ function nextVisit(): number {
   }
 }
 
+/** The row as it was last seen, for Back: a page that was left is unmounted after some seconds. */
+let lastRow: { person: string; picks: Meta[] } | null = null;
+
+function stillWanted(picks: Meta[]): Meta[] {
+  const watched = recentlyPlayed();
+  const blocked = new Set<string>([...getDownvotedIds(), ...getUpvotedIds()]);
+  const hideAdult = adultContentHidden();
+  return picks
+    .filter((m) => m && typeof m.id === "string" && typeof m.name === "string")
+    .filter((m) => !blocked.has(m.id) && !(hideAdult && isAdultAnime(m)))
+    .filter((m) => !watched.ids.has(m.id) && !watched.titles.has(watchTitleKey(m.name)))
+    .slice(0, CAP);
+}
+
 function readCachedPicks(): Meta[] {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return [];
-    const arr = JSON.parse(raw) as Meta[];
-    if (!Array.isArray(arr)) return [];
-    const watched = recentlyPlayed();
-    const blocked = new Set<string>([...getDownvotedIds(), ...getUpvotedIds()]);
-    return arr
-      .filter((m) => m && typeof m.id === "string" && typeof m.name === "string")
-      .filter((m) => !blocked.has(m.id))
-      .filter((m) => !watched.ids.has(m.id) && !watched.titles.has(watchTitleKey(m.name)))
-      .slice(0, CAP);
+    const { profile, picks } = JSON.parse(raw) as { profile?: string; picks?: Meta[] };
+    if (profile !== activeScopedProfileId() || !Array.isArray(picks)) return [];
+    return stillWanted(picks);
   } catch {
     return [];
   }
@@ -66,8 +81,13 @@ function readCachedPicks(): Meta[] {
 
 function writeCachedPicks(metas: Meta[]): void {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(metas.slice(0, CAP)));
+    const picks = metas.slice(0, CAP);
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ profile: activeScopedProfileId(), picks }));
   } catch {}
+}
+
+function recordShown(metas: Meta[]): void {
+  recordShownPicks(metas.map((m) => animeFranchiseKey(m.name)));
 }
 
 function cleanName(m: Meta): Meta {
@@ -93,19 +113,46 @@ async function sequelMetas(seeds: LibraryItem[]): Promise<Meta[]> {
   return lists.flat();
 }
 
+/**
+ * The picks a page shows stay as they are while it is in front: a fresh ranking only fills missing
+ * places at the end. It is shown with the next visit; Back shows the row as one left it.
+ */
 export function useAnimeTopPicks(input: {
   libItems: LibraryItem[];
   continueWatching: LibraryItem[];
   heroMetas: Meta[];
   watchHistoryRecs: Meta[];
   favoriteGenres: number[];
-}): Meta[] {
+  /** The page is shown again by Back. */
+  returning?: boolean;
+}): {
+  picks: Meta[];
+  /** The first ranking is over: what is missing now does not come. */
+  ended: boolean;
+  /** The picks may still come soon, so that rows which leave them out can wait. */
+  pending: boolean;
+} {
   const { libItems, continueWatching, heroMetas, watchHistoryRecs, favoriteGenres } = input;
-  const [picks, setPicks] = useState<Meta[]>(() => readCachedPicks());
+  const { returning = false } = input;
+  const profile = activeScopedProfileId();
+  // Other genres or another profile: what was picked for the last ones goes at once.
+  const personKey = `${profile}|${favoriteGenres.join(",")}`;
+  const [picks, setPicks] = useState<Meta[]>(() => {
+    const row = returning && lastRow?.person === personKey ? stillWanted(lastRow.picks) : [];
+    return row.length > 0 ? row : readCachedPicks();
+  });
+  const [endedFor, setEndedFor] = useState<string | null>(null);
+  const [patient, setPatient] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPatient(false), PATIENCE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [version, setVersion] = useState(0);
   const [seed] = useState(() => dayIndex() * 1000 + nextVisit());
   const picksRef = useRef(picks);
   picksRef.current = picks;
+
+  useEffect(() => recordShown(picksRef.current), []);
 
   useEffect(() => {
     let timer = 0;
@@ -145,10 +192,27 @@ export function useAnimeTopPicks(input: {
   const finishedKey = seeds.map((s) => s._id).join(",");
   const cwKey = continueWatching.map((i) => i._id).join(",");
   const recsKey = watchHistoryRecs.map((m) => m.id).join(",");
-  const genreKey = favoriteGenres.join(",");
+  const pickedFor = useRef(personKey);
+  const listsKey = `${finishedKey}|${recsKey}`;
+  const pickedFrom = useRef(listsKey);
+  const settledAt = useRef<number | null>(null);
+  settledAt.current ??= picks.length > 0 ? 0 : performance.now() + SETTLE_MS;
+
+  const shownTo = useRef(profile);
+  useEffect(() => {
+    if (shownTo.current === profile) return;
+    shownTo.current = profile;
+    settledAt.current = performance.now() + SETTLE_MS;
+    setPicks(readCachedPicks());
+  }, [profile]);
+
+  useEffect(() => {
+    lastRow = { person: pickedFor.current, picks };
+  }, [picks]);
 
   useEffect(() => {
     let cancelled = false;
+    const early = performance.now() < settledAt.current!;
     const refresh = async () => {
       const genres = animeSeedGenres(favoriteGenres);
       const pageSeed = dayIndex();
@@ -183,17 +247,25 @@ export function useAnimeTopPicks(input: {
       ]);
       if (cancelled) return;
 
-      if (picksRef.current.length === 0 && byFranchise.size > 0) {
-        setPicks(rankPicks(byFranchise, seed, CAP));
-      }
+      // With their countries: a page that hides some would take titles out again.
+      const rank = () => enrichAnimeCountry(rankPicks(byFranchise, seed, CAP));
+      const showFirst = async () => {
+        if (picksRef.current.length > 0 || byFranchise.size === 0) return;
+        const first = await rank();
+        if (cancelled || picksRef.current.length > 0) return;
+        pickedFor.current = personKey;
+        pickedFrom.current = listsKey;
+        setPicks(first);
+        recordShown(first);
+      };
+      await showFirst();
+      if (cancelled) return;
 
       const sequels = await sequelMetas(seeds);
       if (cancelled) return;
       for (let i = 0; i < sequels.length; i++) add(sequels[i], "sequel");
 
-      if (picksRef.current.length === 0 && byFranchise.size > 0) {
-        setPicks(rankPicks(byFranchise, seed, CAP));
-      }
+      await showFirst();
 
       let page = 2;
       while (byFranchise.size < CAP && page <= 5) {
@@ -222,30 +294,42 @@ export function useAnimeTopPicks(input: {
         }
       }
 
-      const ranked = rankPicks(byFranchise, seed, CAP);
-      recordShownPicks(ranked.map((m) => animeFranchiseKey(m.name)));
-      if (!cancelled) {
-        setPicks(ranked);
-        writeCachedPicks(ranked);
-      }
+      const ranked = await rank();
+      if (cancelled) return;
+      setEndedFor(personKey);
+      if (ranked.length === 0) return;
+      writeCachedPicks(ranked);
+      const other = pickedFor.current !== personKey || (early && pickedFrom.current !== listsKey);
+      const shown = other ? [] : picksRef.current;
+      pickedFor.current = personKey;
+      pickedFrom.current = listsKey;
+      const there = new Set(shown.map((m) => animeFranchiseKey(m.name)));
+      const added = ranked
+        .filter((m) => !there.has(animeFranchiseKey(m.name)))
+        .slice(0, CAP - shown.length);
+      if (added.length === 0) return;
+      setPicks([...shown, ...added]);
+      recordShown(added);
+    };
+    const start = () => {
+      if (cancelled) return;
+      refresh().catch(() => {
+        if (!cancelled) setEndedFor(personKey);
+      });
     };
     // A cache hit already populated the first shelf. Cached providers
     // can also resolve in microtasks, spending the entire first frame on
     // ranking a replacement before the cached picks have even painted.
     let idle: number | undefined;
     if (isTvBuild() && picksRef.current.length && typeof requestIdleCallback === "function") {
-      idle = requestIdleCallback(
-        () => {
-          if (!cancelled) void refresh();
-        },
-        { timeout: 700 },
-      );
-    } else void refresh();
+      idle = requestIdleCallback(start, { timeout: 700 });
+    } else start();
     return () => {
       cancelled = true;
       if (idle !== undefined) cancelIdleCallback(idle);
     };
-  }, [version, finishedKey, cwKey, recsKey, genreKey]);
+  }, [version, finishedKey, cwKey, recsKey, personKey]);
 
-  return picks;
+  const ended = endedFor === personKey;
+  return { picks, ended, pending: patient && !ended };
 }

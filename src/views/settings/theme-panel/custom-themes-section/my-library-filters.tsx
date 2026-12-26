@@ -1,3 +1,4 @@
+import { chosen } from "@/lib/chosen";
 import { Search } from "@/components/icons/search-icon";
 import { useT } from "@/lib/i18n";
 
@@ -49,13 +50,13 @@ export function MyLibraryFilters({
           <button
             key={c.id}
             type="button"
-            aria-pressed={on}
             onClick={() => onCat(c.id)}
             className={`inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md px-3.5 text-[15.5px] font-semibold transition-colors ${
               on
                 ? "border-ink bg-ink text-canvas"
                 : "border-edge-soft bg-elevated text-ink-muted hover:bg-raised hover:text-ink"
             }`}
+            {...chosen(on)}
           >
             {t(c.label)}
             <span className={`tabular-nums ${on ? "text-canvas/70" : "text-ink-subtle"}`}>

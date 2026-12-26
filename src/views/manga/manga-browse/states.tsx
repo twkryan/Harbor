@@ -6,6 +6,7 @@ const GRID = "repeat(auto-fill, minmax(150px, 1fr))";
 export function SkeletonGrid({ count = 24 }: { count?: number }) {
   return (
     <div
+      data-loading-boxes
       data-manga-browse-grid
       className="grid gap-x-4 gap-y-7"
       style={{ gridTemplateColumns: GRID }}

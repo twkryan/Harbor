@@ -286,8 +286,9 @@ export function MenuBody(
       {/* ── Body ── */}
       <div className="flex min-h-0 flex-1">
         {/* Language sidebar */}
-        <aside className="flex w-[128px] shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-edge-soft bg-canvas/30 p-2">
+        <aside className="flex w-[152px] shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-edge-soft bg-canvas/30 p-2">
           <button
+            data-tv-initial-focus
             onClick={() => {
               if (offSelected && !resumeTrack) return;
               onSelect(offSelected ? resumeTrack!.id : null);
@@ -338,6 +339,7 @@ export function MenuBody(
           )}
           {groups.length > 1 && (
             <button
+              data-tv-initial-focus={allLangs || undefined}
               onClick={() => {
                 setActiveLang(ALL_LANGS);
                 setSearchFocusLang(null);
@@ -350,7 +352,9 @@ export function MenuBody(
               }`}
             >
               <Languages size={14} strokeWidth={2} className="shrink-0" />
-              <span className="flex-1 truncate">{tr("All languages")}</span>
+              <span className="min-w-0 flex-1 break-words leading-tight">
+                {tr("All languages")}
+              </span>
               <span className="text-[10.5px] tabular-nums text-ink-subtle">
                 {languageTracks.length}
               </span>
@@ -362,6 +366,7 @@ export function MenuBody(
             return (
               <button
                 key={g.langKey}
+                data-tv-initial-focus={isActive || undefined}
                 onClick={() => {
                   setActiveLang(g.langKey);
                   setSearchFocusLang(null);
@@ -374,7 +379,9 @@ export function MenuBody(
                 }`}
               >
                 <Flag language={g.langDisplay} size="sm" showLabel={false} />
-                <span className="flex-1 truncate font-medium">{g.langDisplay}</span>
+                <span className="min-w-0 flex-1 break-words font-medium leading-tight">
+                  {g.langDisplay}
+                </span>
                 {hasSelected && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />}
                 <span className="text-[10.5px] tabular-nums text-ink-subtle">
                   {g.variants.length}
@@ -401,7 +408,9 @@ export function MenuBody(
                   }`}
                 >
                   <Sparkles size={14} strokeWidth={2} className="shrink-0" />
-                  <span className="flex-1 truncate font-medium">{option.label}</span>
+                  <span className="min-w-0 flex-1 break-words font-medium leading-tight">
+                    {option.label}
+                  </span>
                   <span className="text-[10.5px] tabular-nums text-ink-subtle">{option.count}</span>
                 </button>
               ))}
@@ -536,7 +545,11 @@ export function MenuBody(
           ) : (
             <div className="flex-1 overflow-y-auto">
               {justImported && <ImportBanner name={justImported} />}
-              {languageTracks.length === 0 ? (
+              {props.pictureSubtitlesOnly && !tracks.length ? (
+                <p className="px-5 py-6 text-[13.5px] text-ink-muted">
+                  {tr("Picture subtitles need a paired computer.")}
+                </p>
+              ) : languageTracks.length === 0 ? (
                 // Tracks the language setting hides are named by the note below instead.
                 hiddenTracks.length === 0 &&
                 !externalMpv && (

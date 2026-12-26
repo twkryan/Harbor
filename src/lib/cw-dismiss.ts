@@ -3,10 +3,10 @@ import { noteNotify } from "./render-cause";
 import { clearResume, readResumeEntry } from "./resume";
 import { flattenCwSourceMembers } from "./cw-members";
 import { setItemWithRecovery } from "./storage-recovery";
-import { episodeFromVideoId, type LibraryItem } from "./stremio";
-import { cloudLibraryPut } from "./stremio-write-queue";
+import { CLOUD_OK, episodeFromVideoId, type LibraryItem } from "./stremio";
+import { cloudClearPosition } from "./stremio-write-queue";
 import { privateCwProfileId } from "./cw-profile";
-import { isNuvioSignedIn } from "./nuvio/nuvio-client";
+import { getNuvioAccountId } from "./nuvio/nuvio-client";
 import { removeExternalCwItem } from "@/lib/feed/external-cw";
 import {
   deleteWatchProgressFromNuvio,
@@ -354,6 +354,11 @@ export function cwDismissalCoversEvidence(id: string, activityAt: number): boole
 
 type CleanupOptions = { acknowledged?: boolean };
 
+/** Whether the Stremio account can hold the title: a file of this PC is not in it. */
+function mayBeInAccount(item: LibraryItem): boolean {
+  return !item.local || CLOUD_OK.test(item._id);
+}
+
 function clearResumeForItem(item: LibraryItem, options: CleanupOptions): void {
   const { season, episode } = resolveEpisode(item);
   clearResume(item._id, season, episode, options);
@@ -376,7 +381,7 @@ function cleanupGroupedSource(
   if (!id) return null;
   const nuvio =
     item.external === "nuvio" ||
-    (!item.local && !item.external && isNuvioSignedIn() && isNuvioProviderActive());
+    (!item.local && !item.external && getNuvioAccountId() && isNuvioProviderActive());
   if (nuvio) {
     clearResumeForItem(item, options);
     try {
@@ -394,22 +399,17 @@ function cleanupGroupedSource(
     }
   }
   if (item.local) {
+    // The account may hold the same title: its list can have failed when the card was made.
     clearLocalCw(id, options);
-    return null;
-  }
-  if (item.external) {
+  } else if (item.external) {
     clearResumeForItem(item, options);
     return null;
   }
   if (!authKey || !item.state || privateCwProfileId()) return null;
   clearResumeForItem(item, options);
-  if (cloudIds.has(id)) return null;
+  if (cloudIds.has(id) || !mayBeInAccount(item)) return null;
   cloudIds.add(id);
-  return cloudLibraryPut(
-    authKey,
-    { ...item, state: { ...item.state, timeOffset: 0 }, _mtime: now },
-    options,
-  );
+  return cloudClearPosition(authKey, item, now, options);
 }
 
 export type CwDismissResult = {
@@ -610,7 +610,7 @@ export function dismissCw(
   const aheads = new Map(dismissedAhead);
   const ids = itemIds(item);
   const source =
-    item.external === "nuvio" || (isNuvioSignedIn() && isNuvioProviderActive())
+    item.external === "nuvio" || (getNuvioAccountId() && isNuvioProviderActive())
       ? "nuvio"
       : item.external;
   const keys = new Set(ids);
@@ -641,7 +641,7 @@ export function dismissCw(
       return { ...result, providerFailures: providerSources };
     }
   };
-  if (item.external === "nuvio" || (isNuvioSignedIn() && isNuvioProviderActive())) {
+  if (item.external === "nuvio" || (getNuvioAccountId() && isNuvioProviderActive())) {
     const { season, episode } = resolveEpisode(item);
     const slot = resolveNuvioProfileIndex();
     const cleanId = id.replace(/^(series|movie|tmdb):/, "").trim();
@@ -727,16 +727,13 @@ export function dismissCw(
   } catch {
     throw new Error("Removed from Continue Watching, but the saved position could not be cleared.");
   }
-  const write = cloudLibraryPut(
-    authKey,
-    { ...item, state: { ...item.state, timeOffset: 0 }, _mtime: now },
-    options,
-  );
+  const write = mayBeInAccount(item) ? cloudClearPosition(authKey, item, now, options) : null;
   if (!options.acknowledged) {
     void write;
     if (providerWrite) void providerWrite;
     return;
   }
+  if (!write) return withProviderResult({ sync: "not-required" });
   return write.then(
     (synced) => withProviderResult({ sync: synced ? "synced" : "queued" }),
     () => {
@@ -812,4 +809,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("harbor:nuvio-profile-changed", refresh);
   window.addEventListener("harbor:nuvio-state-changed", refresh);
   window.addEventListener("harbor:account-provider-changed", refresh);
+  window.addEventListener("harbor:stremio-account-changed", () => {
+    // Those of the account before have left the store.
+    loadedKey = null;
+    refresh();
+  });
 }

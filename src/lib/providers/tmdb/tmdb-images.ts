@@ -2,6 +2,7 @@ import { lruSet } from "@/lib/cache";
 import { registerCache } from "@/lib/memory-profiler";
 import { loadStoredSettings } from "@/lib/settings/load";
 import { get } from "./tmdb-client";
+import { noteOtherLogos } from "@/lib/logo-look-memory";
 import { tmdbBackdropUrl, tmdbLogoUrl, tmdbPosterUrl } from "./tmdb-image-rungs";
 import { imageLangParam, imageLangPriority, imageLangRanker } from "./tmdb-image-lang";
 
@@ -59,18 +60,24 @@ export async function fetchMovieAssets(
 export const pickLogo = (logos: LogoEntry[], originalLang?: string | null): string | undefined => {
   if (!logos?.length) return undefined;
   const rank = imageLangRanker(originalLang);
-  let best = logos[0];
-  let highest = -Infinity;
-  for (const logo of logos) {
-    const base = Math.max(0, rank(logo.iso_639_1)) * 100;
-    const isPng = logo.file_path?.toLowerCase().endsWith(".png") ? 5 : 0;
-    const score = base + isPng + (logo.vote_average ?? 0);
-    if (score > highest) {
-      best = logo;
-      highest = score;
-    }
+  const [best, ...rest] = logos
+    .map((logo) => {
+      const base = Math.max(0, rank(logo.iso_639_1)) * 100;
+      const isPng = logo.file_path?.toLowerCase().endsWith(".png") ? 5 : 0;
+      return { logo, score: base + isPng + (logo.vote_average ?? 0) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ logo }) => logo);
+  const url = tmdbLogoUrl(best.file_path);
+  if (url) {
+    noteOtherLogos(
+      url,
+      rest
+        .filter((l) => (l.iso_639_1 || null) === (best.iso_639_1 || null))
+        .flatMap((l) => tmdbLogoUrl(l.file_path) ?? []),
+    );
   }
-  return tmdbLogoUrl(best.file_path);
+  return url;
 };
 
 export async function tmdbLocalizedPoster(
@@ -125,7 +132,8 @@ export async function tmdbDefaultPoster(key: string, metaId: string): Promise<st
   const data = await get<RawImages>(key, `${kind}/${id}/images`, {
     include_image_language: "en,null",
   }).catch(() => null);
-  const posters = data?.posters ?? [];
+  if (!data) return undefined;
+  const posters = data.posters ?? [];
   const rank = (iso?: string | null) => (iso === "en" ? 2 : iso == null || iso === "" ? 1 : 0);
   const best = [...posters].sort(
     (a, b) =>

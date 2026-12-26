@@ -71,6 +71,7 @@ import { rememberRenderedEpisodeRuntimes } from "./episode-runtime-registry";
 
 export function SeriesEpisodes({
   meta,
+  pageActive,
   tvId,
   imdbId,
   seasons,
@@ -88,6 +89,7 @@ export function SeriesEpisodes({
   onSeasonPosters,
 }: {
   meta: Meta;
+  pageActive: boolean;
   tvId: number;
   imdbId: string | null;
   seasons: Season[];
@@ -656,6 +658,7 @@ export function SeriesEpisodes({
     simklWatched,
     pmdbWatched,
     mwVersion,
+    pageActive,
     settings,
   });
   const autoScrollTarget = useMemo<AutoScrollTarget>(() => {
@@ -682,7 +685,11 @@ export function SeriesEpisodes({
         : ep.episodeNumber === nextUpEp,
     );
     if (idx < 0) return null;
-    return { episode: list[idx].episodeNumber, first: idx === 0 };
+    return {
+      episode: list[idx].episodeNumber,
+      season: altActive ? list[idx].seasonNumber : undefined,
+      first: idx === 0,
+    };
   }, [
     altActive,
     visibleOrderedEps,
@@ -774,7 +781,14 @@ export function SeriesEpisodes({
     // Everything else is read from latestJumpDeps on purpose; see above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heatmapJump]);
-  const markSeason = useMarkSeason({ meta, active, enrichedEpisodes, simklConnected });
+  const markSeason = useMarkSeason({
+    meta,
+    imdbId,
+    active,
+    loading,
+    enrichedEpisodes,
+    simklConnected,
+  });
   const downloadEpisodes = useMemo(
     () =>
       enrichedEpisodes.map((ep) => ({
@@ -959,6 +973,7 @@ export function SeriesEpisodes({
                 orderActive && selectedRatingSeasons.lazy ? onRatingSeasonVisible : undefined
               }
               showSeason={showOrderedSeason}
+              pageActive={pageActive}
             />
           )}
 

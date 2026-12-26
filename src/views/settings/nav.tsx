@@ -1,9 +1,10 @@
 import { useContext, useMemo, useState } from "react";
 import { PairedNavigation, pairedPage, pairedOption, receiverOptions } from "./paired-navigation";
 import { useSettings } from "@/lib/settings";
+import { useHarborRows } from "@/themes/harbor/use-harbor-rows";
 import { useT } from "@/lib/i18n";
 import { isMobilePhoneLayout } from "@/lib/platform";
-import { activeLayout } from "@/lib/theme";
+import { activeLayout, DEFAULT_THEME } from "@/lib/theme";
 import { useView } from "@/lib/view";
 import {
   matchesSettingsSearch,
@@ -1134,7 +1135,7 @@ export type SettingsOption = {
   tab?: string;
   anchorTitle?: string;
   keywords?: string[];
-  feature?: "games" | "library";
+  feature?: "games" | "library" | "posterOverlays";
 };
 
 const NAV_ITEM_BY_ID = new Map(NAV_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i] as const));
@@ -8149,22 +8150,36 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     section: "advanced",
     tab: "privacy",
     anchorTitle: "Discord Rich Presence",
-    keywords: ["imdb or simkl or tmdb", "link site", "episode link site", "discord buttons site"],
+    keywords: [
+      "harbor or imdb or simkl or tmdb",
+      "link site",
+      "episode link site",
+      "discord buttons site",
+    ],
   },
   {
-    label: "View on IMDb",
-    section: "advanced",
-    tab: "privacy",
-    anchorTitle: "Discord Rich Presence",
-    keywords: ["view on simkl", "title button", "imdb button", "discord link button"],
-  },
-  {
-    label: "View Episode on IMDb",
+    label: "View on Harbor",
     section: "advanced",
     tab: "privacy",
     anchorTitle: "Discord Rich Presence",
     keywords: [
+      "view on imdb",
+      "view on simkl",
+      "view on tmdb",
+      "title button",
+      "imdb button",
+      "discord link button",
+    ],
+  },
+  {
+    label: "View Episode on Harbor",
+    section: "advanced",
+    tab: "privacy",
+    anchorTitle: "Discord Rich Presence",
+    keywords: [
+      "view episode on imdb",
       "view episode on simkl",
+      "view episode on tmdb",
       "episode button",
       "imdb episode link",
       "discord episode button",
@@ -8362,6 +8377,20 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
       "same settings on phone",
       "cloud sync",
     ],
+  },
+  {
+    label: "Sync sign-ins",
+    section: "account",
+    tab: "sync",
+    anchorTitle: "Harbor sync",
+    keywords: ["sync Stremio", "sync trackers", "sync logins"],
+  },
+  {
+    label: "Sync paid API keys",
+    section: "account",
+    tab: "sync",
+    anchorTitle: "Harbor sync",
+    keywords: ["sync debrid keys", "sync AI keys"],
   },
   {
     label: "Pair my devices automatically",
@@ -8744,6 +8773,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   },
   {
     label: "Award tab position",
+    feature: "posterOverlays",
     section: "library",
     tab: "cards",
     anchorTitle: "Card overlays",
@@ -8758,6 +8788,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   },
   {
     label: "Top 10 ribbon",
+    feature: "posterOverlays",
     section: "library",
     tab: "cards",
     anchorTitle: "Card overlays",
@@ -8765,6 +8796,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   },
   {
     label: "Ribbon corner",
+    feature: "posterOverlays",
     section: "library",
     tab: "cards",
     anchorTitle: "Card overlays",
@@ -10615,6 +10647,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   },
   {
     label: "Max scores per card",
+    feature: "posterOverlays",
     section: "library",
     tab: "cards",
     anchorTitle: "Scores",
@@ -11571,6 +11604,7 @@ export function phoneSectionAvailable(id: string, _tab?: string) {
 }
 
 export function useNavSearch(trimmed: string) {
+  const harborPosters = useHarborRows();
   const paired = useContext(PairedNavigation);
   const mobile = isMobilePhoneLayout();
   const t = useT();
@@ -11607,6 +11641,7 @@ export function useNavSearch(trimmed: string) {
           (paired ? pairedOption(o) : !mobile || phoneSectionAvailable(o.section, o.tab)) &&
           (o.feature !== "games" || gamesEnabled) &&
           (o.feature !== "library" || libraryEnabled) &&
+          (o.feature !== "posterOverlays" || !harborPosters) &&
           matchesSettingsSearch(
             trimmed,
             o.anchorTitle ? [o.label, o.anchorTitle] : [o.label],
@@ -11619,7 +11654,7 @@ export function useNavSearch(trimmed: string) {
           rankSettingsSearch(trimmed, a.label, a.keywords ?? []) -
           rankSettingsSearch(trimmed, b.label, b.keywords ?? []),
       );
-  }, [paired, gamesEnabled, libraryEnabled, mobile, t, trimmed]);
+  }, [paired, gamesEnabled, libraryEnabled, harborPosters, mobile, t, trimmed]);
   return { matches, optionMatches };
 }
 
@@ -11933,7 +11968,8 @@ export function SettingsNav({
     playerLayout: null,
     controllers: settings.controllerSupportEnabled ? "on" : null,
     theme:
-      settings.theme.preset === "cool-grey" && settings.theme.fontPair === "sentient-switzer"
+      settings.theme.preset === DEFAULT_THEME.preset &&
+      settings.theme.fontPair === DEFAULT_THEME.fontPair
         ? null
         : "•",
     badges: null,

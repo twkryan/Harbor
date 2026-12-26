@@ -1,5 +1,14 @@
 const androidConnect: Record<string, string> = {
+  "tvSetup.encrypted": "La connessione è cifrata. Il telefono deve avere accesso a Internet.",
+  "tvSetup.enter": "Inserisci il codice mostrato sulla TV",
+  "tvSetup.offline": "Harbor non è raggiungibile. Nuovo tentativo…",
   "devices.external": "Server di streaming esterni",
+  "devices.processingIntro":
+    "Un computer abbinato può regolare l’immagine e applicare gli shader prima di inviare il video alla TV.",
+  "devices.processingPair": "Nessun computer abbinato. Abbinane uno in «{devices}».",
+  "devices.processingSharing": "Su {name}, attiva «{setting}» in Harbor.",
+  "devices.processingOffline":
+    "{name} è offline. Apri Harbor su quel computer e verifica che entrambi i dispositivi siano sulla stessa rete.",
   "devices.useProcessing": "Usa per elaborazione",
   "devices.useP2p": "Usa per P2P",
   "devices.prefer": "Preferisci i server selezionati",
@@ -74,10 +83,8 @@ const androidConnect: Record<string, string> = {
   "Invalid Harbor link or QR code.": "Link Harbor o codice QR non valido.",
   "Link your Discord account to share activity.":
     "Collega il tuo account Discord per condividere le attività.",
-  "Link Discord": "Collega Discord",
   Linked: "Collegato",
   "Connection failed": "Connessione non riuscita",
-  Unlink: "Scollega",
   "That code did not match. Check it and try again.":
     "Il codice non corrisponde. Controllalo e riprova.",
   "That code has expired. Start again for a new one.":

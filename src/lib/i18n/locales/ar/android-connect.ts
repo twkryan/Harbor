@@ -1,5 +1,14 @@
 const androidConnect: Record<string, string> = {
+  "tvSetup.encrypted": "الاتصال مشفّر. يحتاج هاتفك إلى الإنترنت.",
+  "tvSetup.enter": "أدخل الرمز الظاهر على التلفزيون",
+  "tvSetup.offline": "تعذّر الاتصال بـ Harbor. ستتم إعادة المحاولة تلقائيًا.",
   "devices.external": "خوادم البث الخارجية",
+  "devices.processingIntro":
+    "يمكن لكمبيوتر مقترن ضبط الصورة وتطبيق التظليل قبل إرسال الفيديو إلى التلفزيون.",
+  "devices.processingPair": "لا يوجد كمبيوتر مقترن. أقرن واحدًا من «{devices}».",
+  "devices.processingSharing": "على {name}، فعّل «{setting}» في Harbor.",
+  "devices.processingOffline":
+    "{name} غير متصل. افتح Harbor على ذلك الكمبيوتر وتأكد من اتصال الجهازين بالشبكة نفسها.",
   "devices.useProcessing": "استخدام للمعالجة",
   "devices.useP2p": "استخدام لـ P2P",
   "devices.prefer": "تفضيل الخوادم المحددة",

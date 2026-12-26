@@ -1,6 +1,7 @@
 import { ArrowLeft, Loader2, Shuffle, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CatalogError } from "@/components/catalog/catalog-error";
+import { chosen } from "@/lib/chosen";
 import { AddonsIcon } from "@/components/icons/addons-icon";
 import { AnimeIcon } from "@/components/icons/anime-icon";
 import { CalendarIcon } from "@/components/icons/calendar-icon";
@@ -358,8 +359,13 @@ export function EmptyState({
           <CatalogError onRetry={() => setFailed(false)} />
         ) : items.length === 0 ? (
           <p className="rounded-xl border border-dashed border-edge px-4 py-8 text-center text-[13px] text-ink-subtle">
-            {t("No titles found for {genre}", { genre: t(genreBrowse) })}
-            {isServiceTab ? ` on ${SERVICES[filterTab as StreamingService].name}` : ""}.{" "}
+            {isServiceTab
+              ? t("No titles found for {genre} on {service}", {
+                  genre: t(genreBrowse),
+                  service: SERVICES[filterTab as StreamingService].name,
+                })
+              : t("No titles found for {genre}", { genre: t(genreBrowse) })}
+            .{" "}
             {!settings.tmdbKey &&
               isServiceTab &&
               t(
@@ -536,6 +542,7 @@ function FilterPill({
       style={
         active && accent ? { background: accent, borderColor: accent, color: "white" } : undefined
       }
+      {...chosen(active)}
     >
       {children}
     </button>

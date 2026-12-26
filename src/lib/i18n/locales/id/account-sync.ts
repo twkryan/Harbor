@@ -1,10 +1,26 @@
 const accountSync: Record<string, string> = {
+  "Bring your profiles, sign-ins and API keys to this TV.":
+    "Bawa profil, sesi masuk, dan kunci API Anda ke TV ini.",
+  "Bringing your things over": "Memindahkan data Anda",
   "Harbor sync": "Sinkronisasi Harbor",
   "The same Harbor on every device you sign in on.":
     "Harbor yang sama di setiap perangkat tempat Anda masuk.",
   "Sync this device": "Sinkronkan perangkat ini",
-  "Keeps profiles, lists, reading progress and settings the same on all your devices. Passwords, debrid and AI keys, service sign-ins and profile PINs never leave this device.":
-    "Menjaga profil, daftar, progres membaca, dan pengaturan tetap sama di semua perangkat Anda. Kata sandi, kunci debrid dan AI, login layanan, dan PIN profil tidak pernah meninggalkan perangkat ini.",
+  "Sync sign-ins": "Sinkronkan login",
+  "Sync paid API keys": "Sinkronkan kunci API berbayar",
+  "sync.setupHint": "Bawa profil, sesi login, dan kunci API Anda ke perangkat ini.",
+  "sync.tmdbNotice":
+    "Jika sinkronisasi kunci API aktif, akun Harbor membagikan kunci ini ke perangkat Anda yang lain.",
+  "sync.stremioNotice":
+    "Jika sinkronisasi login aktif, akun Harbor membagikan sesi ini ke perangkat Anda yang lain tanpa membagikan kata sandi.",
+  "sync.deviceHint":
+    "Menyinkronkan profil, daftar, progres membaca, dan pengaturan. Kata sandi, PIN profil, rahasia klien Trakt, token Cloudflare, dan login lain tetap di sini. Kunci berbayar juga tetap di sini kecuali jika sinkronisasinya diaktifkan.",
+  "sync.signInsHint":
+    "Membagikan login Stremio, Trakt, AniList, MyAnimeList, dan Simkl ke perangkat lain lewat akun Harbor tanpa kata sandi. Menonaktifkannya menghapus login dari akun dan perangkat tetap login.",
+  "sync.paidHint":
+    "Membagikan kunci berbayar seperti debrid dan AI. Menonaktifkannya menghapus kunci dari akun dan membiarkannya di perangkat.",
+  "sync.paidWarning":
+    "Penggunaan kunci ini dapat dikenai biaya. Siapa pun yang login ke profil mana pun di akun Harbor ini dapat menggunakannya. Server Harbor menyimpannya dalam bentuk terenkripsi.",
   "Sync API keys": "Sinkronkan kunci API",
   "Shares your keys for TMDB, ratings, subtitles and similar services with your other devices through your Harbor account. Turning this off removes them from the account, not from your devices.":
     "Membagikan kunci Anda untuk TMDB, rating, subtitle, dan layanan serupa ke perangkat Anda yang lain melalui akun Harbor. Mematikannya menghapus kunci dari akun, bukan dari perangkat Anda.",

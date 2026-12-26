@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { animeFilter, enrichAnimeCountry, type AnimeFilterOpts } from "@/lib/anime-filter";
 import type { Meta } from "@/lib/cinemeta";
 
+/** `ended`: no more picks come, so that the hosted titles may stand in for an empty row. */
 export function useVisibleAnimePicks(
   raw: Meta[],
   hero: Meta[],
   hosted: Meta[] | null,
   filters: AnimeFilterOpts,
+  ended = true,
 ) {
   const [enriched, setEnriched] = useState<{ source: Meta[]; items: Meta[] } | null>(null);
   useEffect(() => {
@@ -28,9 +30,9 @@ export function useVisibleAnimePicks(
   return useMemo(() => {
     const keep = animeFilter(filters);
     const filtered = base.filter(keep);
-    if (filtered.length || !hosted?.length)
+    if (filtered.length || !ended || !hosted?.length)
       return filtered.length === base.length ? base : filtered;
     const billboard = new Set(hero.map((m) => m.id));
     return hosted.filter((m) => !billboard.has(m.id) && keep(m)).slice(0, 20);
-  }, [base, filters, hero, hosted]);
+  }, [base, filters, hero, hosted, ended]);
 }

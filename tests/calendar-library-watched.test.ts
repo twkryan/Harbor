@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { localDateTimeFromIso } from "../src/lib/calendar-time.ts";
+import { recentFailures } from "../src/lib/recent-failures.ts";
 
 type CalendarRow = {
   id: string;
@@ -80,6 +81,7 @@ function load(overrides: Record<string, unknown> = {}): Api {
     "./anime-tracker-entry": { resolveTrackerAnimeEntry: async () => null },
     "./providers/anime-franchise-root": { franchiseRoot: async (id: string) => id },
     "./calendar-time": { localDateTimeFromIso },
+    "./recent-failures": { recentFailures },
     ...overrides,
   };
   const exports: Record<string, unknown> = {};

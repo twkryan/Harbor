@@ -4,6 +4,7 @@ import * as jsx from "react/jsx-runtime";
 import { hookHarness, flushPromises } from "./helpers/hook-harness.ts";
 import { loadSource } from "./helpers/load-source.ts";
 import { downloadFailureMessage } from "../src/lib/download/download-failure.ts";
+import * as mobileSearchResults from "../src/views/mobile/mobile-search-results.ts";
 
 const translate = (key: string) => key;
 const shared = {
@@ -35,6 +36,7 @@ function mobileSearch(component: string, mocks: Record<string, unknown>) {
     "./mobile-awards": {},
     "./mobile-genre-page": {},
     "./mobile-remote": {},
+    "./mobile-search-results": mobileSearchResults,
     "@/components/local-library-brand": {},
     "@/components/media-server-brand": {},
     ...mocks,
@@ -113,6 +115,7 @@ test("Stremio rejects malformed success responses and separates sign-in failures
     "@/lib/nuvio/nuvio-client": {},
     "@/lib/local-cw": {},
     "@/lib/manual-watched": {},
+    "@/lib/stremio-unsent-marks": {},
   }) as typeof import("../src/lib/stremio");
   const keys = new Set([api.stremioLoginError(new TypeError("offline"), translate)]);
   for (const status of [200, 401, 429]) {
@@ -139,6 +142,7 @@ test("Anime waits for the last shelf and AniList before offering retry", async (
       ...shared,
       "@/views/home/hooks/use-pinned-rows": { usePinnedCatalogRows: () => [] },
       "@/components/icons/play-filled": {},
+      "@/components/title-logo": {},
       "@/components/anime-hero/use-hero-logos": {},
       "@/lib/watchlist": {},
       "@/components/icons/imdb-icon": {},
@@ -233,6 +237,7 @@ test("the installer enables retry at the deadline without fetching again", async
       ...shared,
       "react-dom": { createPortal: (node: unknown) => node },
       "@/components/installer-viewport": {},
+      "@/components/tv-modal-close": {},
       "@/lib/platform": { isWeb: () => false },
       "@/lib/addon-store": {
         ManifestRateLimitError,
@@ -250,7 +255,7 @@ test("the installer enables retry at the deadline without fetching again", async
   );
   const mode = { kind: "install", url: "https://example.test/manifest.json" };
   const submit = () =>
-    modal.render({ mode }).props.children.props.children[2].props.children[1].props;
+    modal.render({ mode }).props.children.props.children[3].props.children[1].props;
   submit();
   await flushPromises();
   assert.equal(submit().disabled, true);

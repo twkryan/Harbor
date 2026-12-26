@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { durableRemoveItem, durableSetItem } from "@/lib/durable-store";
 import { chapterPages } from "@/lib/manga/api";
 import { isSuwayomiServerUrl } from "@/lib/manga/sources/suwayomi/auth-registry";
 import { pageHeadersFor } from "./manga/plugins/adapter";
@@ -199,7 +200,7 @@ function readManifest(): Record<string, string[]> {
 
 function writeManifest(m: Record<string, string[]>): boolean {
   try {
-    localStorage.setItem(MANIFEST_KEY, JSON.stringify(m));
+    durableSetItem(MANIFEST_KEY, JSON.stringify(m));
     clearStatusSnapshot();
     return true;
   } catch {
@@ -217,7 +218,7 @@ function readMeta(): Record<string, MangaDownloadMetaRec> {
 
 function writeMeta(m: Record<string, MangaDownloadMetaRec>): boolean {
   try {
-    localStorage.setItem(META_KEY, JSON.stringify(m));
+    durableSetItem(META_KEY, JSON.stringify(m));
     return true;
   } catch {
     return false;
@@ -382,8 +383,8 @@ export function getMangaDownloadDir(): string {
 
 export function setMangaDownloadDir(dir: string): void {
   try {
-    if (dir) localStorage.setItem(DIR_KEY, dir);
-    else localStorage.removeItem(DIR_KEY);
+    if (dir) durableSetItem(DIR_KEY, dir);
+    else durableRemoveItem(DIR_KEY);
   } catch {
     return;
   }

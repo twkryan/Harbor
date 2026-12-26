@@ -9,7 +9,13 @@ import { useHideAnimeMetas, useHideAnimeRows } from "@/lib/anime-hide";
 import { listPager } from "@/lib/list-pager";
 import { useCollectionRowsForPage } from "@/lib/page-collection-rows";
 import { applyPageRows, loadPageRows, orderedRowKeys } from "@/lib/page-rows";
-import { CATALOG_REQUEST_TIMEOUT_MS, upsertOrdered, withTimeout } from "@/lib/progressive-rows";
+import {
+  CATALOG_REQUEST_TIMEOUT_MS,
+  upsertOrdered,
+  withoutRepeats,
+  withTimeout,
+} from "@/lib/progressive-rows";
+import { recentFailures } from "@/lib/recent-failures";
 import { useSettings } from "@/lib/settings";
 import { useBpTop10Feed } from "./bp-top10-feed";
 import { showSpecs } from "@/views/shows/show-specs";
@@ -30,7 +36,6 @@ export type BpShowsPage = BpCatalogPage & {
 export const BP_TOP10_ROW_KEY = "bp-top10";
 
 const FALLBACK_ROW_CAP = 30;
-const MIN_ROW_METAS = 4;
 const PAGINATE_THRESHOLD = 14;
 
 type PageSpec = {
@@ -40,9 +45,18 @@ type PageSpec = {
   noPaginate?: boolean;
 };
 
-const EMPTY: HomeRow[] = [];
+type PageRow = HomeRow & { limit?: number };
+
+const EMPTY: PageRow[] = [];
 const NO_METAS: Meta[] = [];
-const cache = new Map<string, HomeRow[]>();
+/** The keys of pages that miss something, for as long as they are kept before a new try. */
+const partial = recentFailures();
+/**
+ * A page that is not `whole` is drawn once more while the missing rows are asked for. `standIn` is
+ * a page from Cinemeta in place of TMDB's.
+ */
+type Kept = { rows: PageRow[]; whole: boolean; standIn: boolean };
+const cache = new Map<string, Kept>();
 
 const FALLBACK_GENRES: Record<BpCatalogKind, string[]> = {
   shows: [
@@ -97,7 +111,7 @@ function specRow(kind: BpCatalogKind, spec: PageSpec, metas: Meta[]): HomeRow {
   };
 }
 
-async function buildFallback(kind: BpCatalogKind): Promise<HomeRow[]> {
+async function buildFallback(kind: BpCatalogKind): Promise<PageRow[]> {
   const fetchTop = kind === "shows" ? topSeries : topMovies;
   const genres = FALLBACK_GENRES[kind];
   const [top, ...byGenre] = await Promise.all([
@@ -108,36 +122,37 @@ async function buildFallback(kind: BpCatalogKind): Promise<HomeRow[]> {
   ]);
   const type = metaType(kind);
   const paged = (list: Meta[]) => (kind === "movies" ? listPager(list) : undefined);
-  const rows: HomeRow[] = [];
+  const rows: PageRow[] = [];
   if (top.length > 0) {
     rows.push({
       key: "cinemeta-top",
       type,
       name: kind === "shows" ? "Top Series" : "Top Movies",
-      metas: top.slice(0, FALLBACK_ROW_CAP),
+      metas: top,
+      limit: FALLBACK_ROW_CAP,
       page: 1,
       hasMore: false,
       fetcher: paged(top),
     });
   }
   for (let i = 0; i < genres.length; i++) {
-    const list = byGenre[i] ?? [];
-    if (list.length === 0) continue;
+    if (byGenre[i].length === 0) continue;
     rows.push({
       key: `cinemeta-genre-${genres[i].toLowerCase().replace(/[^a-z]/g, "")}`,
       type,
       name: `Top ${genres[i]}`,
-      metas: list.slice(0, FALLBACK_ROW_CAP),
+      metas: byGenre[i],
+      limit: FALLBACK_ROW_CAP,
       page: 1,
       hasMore: false,
-      fetcher: paged(list),
+      fetcher: paged(byGenre[i]),
     });
   }
   return rows;
 }
 
 function useBuiltCatalog(kind: BpCatalogKind): {
-  built: HomeRow[];
+  built: PageRow[];
   loading: boolean;
   failed: boolean;
   retry: () => void;
@@ -148,7 +163,7 @@ function useBuiltCatalog(kind: BpCatalogKind): {
   const batch = sceneHomeEnabled();
   const scope = batch && tmdbKey ? bpTmdbScope(settings) : "";
   const cacheKey = scope ? kind + scope : `${kind}:${tmdbKey}:${kind === "movies" ? region : ""}`;
-  const primed = cache.get(cacheKey) ?? null;
+  const primed = cache.get(cacheKey)?.rows ?? null;
   // Only these two live, unfiltered Home feeds match the tab requests.
   // Keep tab titles, pagination, deduplication and viewer filters downstream.
   const start = useMemo<HomeRow[]>(() => {
@@ -169,35 +184,35 @@ function useBuiltCatalog(kind: BpCatalogKind): {
       return EMPTY;
     return [first, second].map((r, i) => specRow(kind, specs[i], structuredClone(r.metas)));
   }, [cacheKey, scope, kind, tmdbKey, region]);
-  const [built, setBuilt] = useState<HomeRow[]>(primed ?? start);
+  const [built, setBuilt] = useState<PageRow[]>(primed ?? start);
   const [loading, setLoading] = useState(!primed);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const hit = cache.get(cacheKey);
-    if (hit) {
-      setBuilt(hit);
-      setLoading(false);
-      setFailed(false);
-      return;
-    }
-    let cancelled = false;
-    let acc: HomeRow[] = start;
-    setBuilt(start);
-    setLoading(true);
+    setBuilt(hit?.rows ?? start);
+    setLoading(!hit);
     setFailed(false);
+    if (hit && (hit.whole || partial.has(cacheKey))) return;
+    let cancelled = false;
+    let acc: PageRow[] = hit && !hit.standIn ? hit.rows : start;
 
+    const keep = (rows: PageRow[], whole: boolean, standIn = false) => {
+      if (whole) partial.answered(cacheKey);
+      else partial.add(cacheKey);
+      cache.set(cacheKey, { rows, whole, standIn });
+    };
     let deferred = 0;
     let publishTimer = 0;
-    let published = start.length;
+    let published = acc.length;
     function publish() {
       window.clearTimeout(publishTimer);
       publishTimer = 0;
       published = acc.length;
       setBuilt(acc);
     }
-    const commit = (next: HomeRow[], leadingPair = false) => {
+    const commit = (next: PageRow[], leadingPair = false) => {
       acc = next;
       // The first two specs fill the viewport. A later genre can arrive
       // first, so allow a short grace period before painting it in their
@@ -233,43 +248,47 @@ function useBuiltCatalog(kind: BpCatalogKind): {
                 deferred = window.setTimeout(resolve, 650);
               })
             : null;
-        let remaining = opening?.size ?? 0;
-        const pending = Promise.allSettled(
-          specs.map(async (spec, i) => {
+        const there = new Set(acc.map((row) => row.key));
+        const missing = specs.filter((spec) => !there.has(spec.key));
+        let remaining = missing.filter((spec) => opening?.has(spec.key)).length;
+        await Promise.allSettled(
+          missing.map(async (spec) => {
             const near = opening?.has(spec.key);
             if (later && !near) {
               await later;
-              if (cancelled) return false;
+              if (cancelled) return;
             }
             try {
-              if (start[i]?.key === spec.key) return true;
               const metas = await withTimeout(spec.fetcher(1), CATALOG_REQUEST_TIMEOUT_MS);
-              if (cancelled || metas.length === 0) return false;
+              if (cancelled || metas.length === 0) return;
               const rows = upsertOrdered(acc, specRow(kind, spec, metas), order);
               commit(rows, rows[0]?.key === order[0] && rows[1]?.key === order[1]);
-              return true;
             } finally {
               if (near && --remaining === 0 && !cancelled && publishTimer) publish();
             }
           }),
         );
-        const results = await pending;
         if (cancelled) return;
-        if (results.some((r) => r.status === "fulfilled" && r.value)) {
+        if (acc.length > 0) {
           if (publishTimer) publish();
-          cache.set(cacheKey, acc);
+          keep(acc, acc.length === specs.length);
           setLoading(false);
           return;
         }
       }
       const fallback = await buildFallback(kind);
       if (cancelled) return;
+      setLoading(false);
       // A build with nothing in it is not an answer. Caching it would pin the
       // failure screen for the rest of the session.
-      if (fallback.length > 0) cache.set(cacheKey, fallback);
+      if (fallback.length === 0) {
+        if (hit) keep(hit.rows, false, hit.standIn);
+        setFailed(!hit);
+        return;
+      }
+      const whole = !tmdbKey && fallback.length === FALLBACK_GENRES[kind].length + 1;
+      keep(fallback, whole, !!tmdbKey);
       setBuilt(fallback);
-      setFailed(fallback.length === 0);
-      setLoading(false);
     }
     void load().catch(() => {
       if (cancelled) return;
@@ -324,16 +343,11 @@ export function useBpCatalogPage(kind: BpCatalogKind): BpCatalogPage {
   // The spotlight follows the first visible item until focus moves. A
   // separate carousel would fetch and publish titles outside these rows.
   const rows = useMemo(() => {
-    const seen = new Set<string>();
-    for (const m of ranked) seen.add(m.id);
-    const specRows: HomeRow[] = [];
-    for (const row of built) {
-      if (row.key === "trending" && ranked.length > 0) continue;
-      const metas = row.metas.filter((m) => !seen.has(m.id));
-      if (metas.length < MIN_ROW_METAS) continue;
-      for (const m of metas) seen.add(m.id);
-      specRows.push({ ...row, metas });
-    }
+    const specRows = withoutRepeats(
+      built.filter((row) => row.key !== "trending" || ranked.length === 0),
+      custom,
+      ranked,
+    );
     const titled = [...pinnedRows, ...collectionRows, ...specRows].map((r) => ({
       ...r,
       title: r.name,

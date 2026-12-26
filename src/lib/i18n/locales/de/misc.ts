@@ -130,7 +130,6 @@ const misc: Record<string, string> = {
   "Delete current": "Aktuelles löschen",
   Deselect: "Auswahl aufheben",
   Disabled: "Deaktiviert",
-  Discover: "Entdecken",
   Documentary: "Dokumentarfilm",
   "Does Harbor {version} feel better or worse than the version you had before?":
     "Fühlt sich Harbor {version} besser oder schlechter an als die Version, die du vorher hattest?",
@@ -170,8 +169,8 @@ const misc: Record<string, string> = {
   France: "Frankreich",
   "Free key unlocks Trending, In Theaters, and per-service catalogs. 60 seconds.":
     "Ein kostenloser Schlüssel schaltet „Angesagt“, „Im Kino“ und Kataloge einzelner Dienste frei. 60 Sekunden.",
-  "Free, two-minute signup. Unlocks Trending, In Theaters Now, Top Rated, and per-streaming catalogs (Netflix, Disney+, Hulu, …). Your key stays on this machine.":
-    "Kostenlose Anmeldung in zwei Minuten. Schaltet „Im Trend“, „Jetzt im Kino“, „Am besten bewertet“ und Kataloge einzelner Streamingdienste (Netflix, Disney+, Hulu, …) frei. Dein Schlüssel bleibt auf diesem Computer.",
+  "Free, two-minute signup. Unlocks Trending, In Theaters Now, Top Rated, and per-streaming catalogs (Netflix, Disney+, Hulu, …).":
+    "Kostenlose Anmeldung in zwei Minuten. Schaltet „Im Trend“, „Jetzt im Kino“, „Am besten bewertet“ und Kataloge einzelner Streamingdienste (Netflix, Disney+, Hulu, …) frei.",
   "Freshest on stremio-addons.net": "Das Neueste auf stremio-addons.net",
   Germany: "Deutschland",
   "Get Started": "Loslegen",
@@ -339,7 +338,6 @@ const misc: Record<string, string> = {
   "Recent searches": "Letzte Suchanfragen",
   "Recommended for you": "Für dich empfohlen",
   Reconfigure: "Neu konfigurieren",
-  Recording: "Aufnahme",
   "Remember me": "Angemeldet bleiben",
   "Remove from Continue Watching": "Aus „Weiterschauen“ entfernen",
   "Remove tag": "Tag entfernen",
@@ -506,7 +504,6 @@ const misc: Record<string, string> = {
   "United States": "Vereinigte Staaten",
   "Unpin channel": "Kanal nicht mehr anheften",
   Update: "Aktualisieren",
-  Updated: "Aktualisiert",
   Updating: "Wird aktualisiert",
   Venice: "Venedig",
   Version: "Version",

@@ -1,3 +1,7 @@
+import discoverWords from "./ar/discover-words";
+import playerWords from "./ar/player-words";
+import pickerWords from "./ar/picker-words";
+import sourceFailure from "./ar/source-failure";
 import interfaceFill from "./ar/interface-fill";
 import interfaceFill2 from "./ar/interface-fill-2";
 import accountSync from "./ar/account-sync";
@@ -5,9 +9,16 @@ import letterboxd from "./ar/letterboxd";
 import profilePrivacy from "./ar/profile-privacy";
 import readerTools from "./ar/reader-tools";
 import seekSteps from "./ar/seek-steps";
+import searchShortcuts from "./ar/search-shortcuts";
+import torboxLibrary from "./ar/torbox-library";
+import noSources from "./ar/no-sources";
+import libraryDetails from "./ar/library-details";
 import episodeHeatmap from "./ar/episode-heatmap";
 import screensaver from "./ar/screensaver";
 import reviews from "./ar/reviews";
+import personWords from "./ar/person-words";
+import simklRemoval from "./ar/simkl-removal";
+import listRemoval from "./ar/list-removal";
 import playOrders from "./ar/play-orders";
 import pickerModern from "./ar/picker-modern";
 import androidConnect from "./ar/android-connect";
@@ -158,6 +169,10 @@ const ar: Record<string, string> = {
     "التصنيف العمري وملاحظات المحتوى عند بدء التشغيل.",
   ...gameCommunity,
   ...episodeHeatmap,
+  ...searchShortcuts,
+  ...torboxLibrary,
+  ...noSources,
+  ...libraryDetails,
   ...screensaver,
   ...torrentDialog,
   "nav.games": "الألعاب",
@@ -173,7 +188,6 @@ const ar: Record<string, string> = {
   Translations: "الترجمات",
   "Translating…": "جارٍ الترجمة…",
   "Showing {lang}": "عرض {lang}",
-  "Show all": "عرض الكل",
   "games.download.speed.title": "سرعة التنزيل",
   "games.download.speed.note":
     "حد مشترك للتنزيلات المباشرة والتورنت في هذا الملف الشخصي. قد يكون حد التورنت الخاص أقل.",
@@ -452,6 +466,9 @@ const ar: Record<string, string> = {
   ...androidConnect,
   ...contextActions,
   ...reviews,
+  ...personWords,
+  ...simklRemoval,
+  ...listRemoval,
   ...queueBasket,
   ...smartPicture,
   ...liveWeb,
@@ -511,6 +528,12 @@ const ar: Record<string, string> = {
     "تعذر على Refract تأكيد تغيير قائمة المشاهدة. حاول مجددًا.",
   "Refract HTTP {status}": "Refract HTTP {status}",
   ...readerTools,
+  ...themeHarbor,
+  ...discoverWords,
+  ...playerWords,
+  ...pickerWords,
+  ...awardWords,
+  ...sourceFailure,
   ...profilePrivacy,
   ...letterboxd,
   ...accountSync,
@@ -522,3 +545,5 @@ export default ar;
 import videoCast from "./ar/video-cast";
 import castStudio from "./ar/cast-studio";
 import externalAudio from "./ar/external-audio";
+import themeHarbor from "./ar/theme-harbor";
+import awardWords from "./ar/award-words";

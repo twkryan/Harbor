@@ -17,6 +17,10 @@ const CLOSE_WAIT_MS = 400;
 
 const relayed = new WeakSet<Event>();
 const deaf = new WeakSet<Element>();
+/** How often in a row a window over the page was asked to close and stayed as it is. */
+const unanswered = new WeakMap<Element, number>();
+/** A window that changes by itself may be answering, so it is asked more than once. */
+const ASKED_ENOUGH = 5;
 
 /** Whether this Escape stands in for Back, so the Back handling must let it through. */
 export function isRelayedEscape(event: Event): boolean {
@@ -75,10 +79,23 @@ export function closeTopBackLayer(otherwise: () => void): boolean {
   });
   relayed.add(escape);
   const look = layer.className;
+  const before = layer.outerHTML;
+  const parts = [...layer.querySelectorAll("*")];
   (active && layer.contains(active) ? active : layer).dispatchEvent(escape);
-  if (escape.defaultPrevented || (blocks(layer) && !hasBackHandlers())) return true;
+  if (escape.defaultPrevented) return true;
+  const covers = blocks(layer) && !hasBackHandlers();
   window.setTimeout(() => {
     if (!layer.isConnected || layer.className !== look || !isVisible(layer)) return;
+    if (covers) {
+      const now = layer.querySelectorAll("*");
+      // A clock changes what stands in the window, a step changes what it is made of.
+      const same = now.length === parts.length && parts.every((el, i) => el === now[i]);
+      const times = layer.outerHTML === before ? ASKED_ENOUGH : (unanswered.get(layer) ?? 0) + 1;
+      unanswered.set(layer, same ? times : 0);
+      // Nobody is locked in: the next press leaves the page under it.
+      if (same && times >= ASKED_ENOUGH) deaf.add(layer);
+      return;
+    }
     deaf.add(layer);
     otherwise();
   }, CLOSE_WAIT_MS);

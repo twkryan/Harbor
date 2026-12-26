@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
+import { recentFailures } from "../src/lib/recent-failures.ts";
+import * as tmdbSeason from "../src/lib/providers/tmdb/tmdb-season.ts";
 
 function load(file, dependencies, globals = {}) {
   const module = { exports: {} };
@@ -95,6 +97,7 @@ function fixture({ only = true, addons = [], results = {}, order = [] } = {}) {
       "./addon-store": { filterEnabled: (items) => items, loadInstalled: () => addons },
       "./auth": { readActiveStremioAuthKey: () => null },
       "./cache": { lruSet: (cache, key, value) => cache.set(key, value) },
+      "./recent-failures": { recentFailures },
     },
     { localStorage: storage },
   );
@@ -184,6 +187,8 @@ test("addon-only mode allows a configured TMDB key but blocks an empty one", asy
     "@/lib/metadata-policy": { addonOnlyMetadata: () => true },
     "@/lib/safe-fetch": { safeFetch: unexpected },
     "@/lib/request-scheduler": { createRequestScheduler: () => ({ schedule: unexpected }) },
+    "./refused-key": { noteTmdbAnswer() {} },
+    "./tmdb-season": tmdbSeason,
     "./tmdb-catalog-cache": {
       createCatalogCache: () => ({ get: unexpected }),
       isCatalogPath: unexpected,
@@ -223,6 +228,7 @@ test("search distinguishes addon-only mode from an actual TMDB outage with a sav
     "@/lib/iptv/rtl": {},
     "@/lib/settings/load": { loadStoredSettings: () => ({ translateTitles: false }) },
     "@/lib/safe-fetch": {},
+    "@/lib/html-text": {},
     "@/lib/anilist/browse": {},
     ...untranslated,
   });
@@ -270,6 +276,7 @@ test("translated TMDB search starts both language lookups before either can fini
     "@/lib/iptv/rtl": {},
     "@/lib/settings/load": { loadStoredSettings: () => ({ translateTitles: true }) },
     "@/lib/safe-fetch": {},
+    "@/lib/html-text": {},
     "@/lib/anilist/browse": {},
     ...untranslated,
   });
@@ -309,6 +316,8 @@ test("a cancelled queued TMDB search does not send a request or cancel a repeat 
             }),
         }),
       },
+      "./refused-key": { noteTmdbAnswer() {} },
+      "./tmdb-season": tmdbSeason,
       "./tmdb-catalog-cache": { createCatalogCache: () => ({}) },
       "@/lib/cache": {},
       "@/lib/media-cache": {},
@@ -436,6 +445,7 @@ test("addon Top Match follows metadata priority and matches the configured insta
   const { addonsBeforeTmdb, addonTopMatch, prioritizedTopMatch } = load("search-top-match.ts", {
     "./addon-configuration-key": { addonConfigurationKey: key },
     "./metadata-addons": metadata,
+    "./music/search-normalize": {},
     "./search-query": { normalizeSearchQuery: (q) => q.trim().toLowerCase() },
   });
   const first = metaAddon("first"),
@@ -570,6 +580,8 @@ test("a configured TMDB key reaches the network in addon-only mode", async () =>
       "@/lib/request-scheduler": {
         createRequestScheduler: () => ({ schedule: (_key, work) => work() }),
       },
+      "./refused-key": { noteTmdbAnswer() {} },
+      "./tmdb-season": tmdbSeason,
       "./tmdb-catalog-cache": { createCatalogCache: () => ({}), isCatalogPath: () => false },
       "@/lib/cache": { lruSet() {} },
       "@/lib/media-cache": { cachedMedia: (_kind, _key, work) => work() },

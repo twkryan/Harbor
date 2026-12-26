@@ -1,5 +1,19 @@
 import { hasBackHandlers, subscribeBackHandlers } from "./back-intercept";
 
+/** The Back key of a remote or keyboard. False when only the navigation is left to go to. */
+export function stepBack(
+  canGoBack: boolean,
+  goBack: () => void,
+  events: Pick<EventTarget, "dispatchEvent"> = window,
+): boolean {
+  if (!hasBackHandlers()) {
+    if (!events.dispatchEvent(new Event("harbor:local-back", { cancelable: true }))) return true;
+    if (!canGoBack) return false;
+  }
+  goBack();
+  return true;
+}
+
 /** Keep the visible command and the actual side-button path equivalent. */
 export function requestAppBack(
   canGoBack: boolean,

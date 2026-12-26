@@ -152,7 +152,7 @@ test("a page that moves by itself still counts as moving for everything else", (
 function openPage(saved, tv = false) {
   const { notePagePosition, pagePosition } = scrollActivity();
   const source = readSource("src/lib/view.tsx");
-  const start = source.indexOf("function anchorOffsetIn(");
+  const start = source.indexOf("function entranceShift(");
   const end = source.indexOf("\n}", source.indexOf("export function useScrollMemory", start));
   assert.ok(start >= 0 && end > start);
   const listeners = new Map();
@@ -315,7 +315,7 @@ test("LG preview dwell requires movement on newly mounted cards and still honors
       "./timing": { DWELL_MS: 450 },
     },
     {
-      document: { visibilityState: "visible" },
+      document: { visibilityState: "visible", documentElement: { getAttribute: () => null } },
       HTMLElement: Card,
       window: {
         setTimeout: (fn) => {
@@ -323,6 +323,7 @@ test("LG preview dwell requires movement on newly mounted cards and still honors
           return fn;
         },
         clearTimeout: (fn) => timers.delete(fn),
+        addEventListener: () => {},
       },
     },
   );

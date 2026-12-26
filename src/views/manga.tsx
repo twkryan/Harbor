@@ -112,7 +112,7 @@ export function MangaView() {
   useScrollMemory("manga", browseScrollRef, isBrowse, false, {
     sceneActive: isBrowse && topKind === "manga",
   });
-  useScrollMemory("manga-detail", detailScrollRef, isDetail, false, {
+  useScrollMemory(`manga:${isDetail ? mode.mangaId : ""}`, detailScrollRef, isDetail, false, {
     sceneActive: isDetail && topKind === "manga",
   });
 
@@ -434,6 +434,7 @@ export function MangaView() {
 
       {isDetail && (
         <main
+          key={mode.mangaId}
           ref={detailScrollRef}
           className="flex-1 overflow-y-auto overflow-x-hidden px-12 pb-16 pt-24"
         >
