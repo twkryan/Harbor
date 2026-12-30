@@ -77,3 +77,18 @@ All 75 retained cases in this sample passed in each patched run. The statistics 
 - In `nuvio-profile-transfer.test.ts`, exercise the current coordinate-keyed pending record alongside the legacy array wrapper and verify that a third profile survives a swap. In `ebook-local-details.test.ts`, check JPEG data URLs at 750,000 and 750,001 characters separately from PNG rejection.
 - Strengthen four previously unchanged files. Check saved advisory expansion across remounts in `detail-content-advisory-interaction.test.tsx`, profile names and outgoing alias writes in `public-page-of-each-person.test.tsx`, native and tracker pills with millisecond offsets in `title-logo-places.test.tsx`, and OLED changes, repeated settings and macOS reset in `windows-hdr.test.ts`. The bridge uses a simulated platform.
 - Eleven focused review cases passed, including the existing TV logo case. No product code changed. Some source checks remain. In particular, the removed test-local copies never exercised the actual cross-show Trakt filter, Nuvio anime pool selection, Windows native flip setting or stats polling races. This work does not establish coverage of those paths.
+
+## Full-suite comparison on December 30
+
+One baseline and one patched run were authorized in place of ten complete passes. Both ran on the same two-vCPU Colab CPU runtime with Node 24.24.0, one frozen pnpm 11.9.0 installation, default process isolation, and two concurrent test files. A reporter captured file completions, case results and the Node summary. The exact file sets were checked against both Git trees. The test-only patch applied after the baseline finished. Neither installation nor transfer time is included.
+
+| Tree      | Files |  Tests |   Pass | Fail | Skip | Process wall time |
+| --------- | ----: | -----: | -----: | ---: | ---: | ----------------: |
+| 439aa935e | 2,181 | 16,892 | 16,883 |    0 |    9 |        5,909.92 s |
+| 5715e8731 | 2,180 | 16,852 | 16,842 |    1 |    9 |        5,885.99 s |
+
+The measured difference was 23.93 s (0.40%). A single pair with the patched tree second cannot distinguish this from run-to-run variation or warm caches. This is not a measured CI speedup. Both runs spent the longest in `nuvio-primary-stopped.test.ts` (593.7 and 592.7 s) and `account-sync-devices.test.ts` (490.3 and 487.9 s). Those files exercise real history and multi-device sync behavior and were retained. File times overlap.
+
+**Keep and investigate** the long-strip language and button direction case in `manga-reader-button-sides.test.tsx`. The unchanged file passed on the baseline and produced the patched run's sole assertion failure. Ten subsequent isolated executions of the entire file on the patched tree passed all 42 cases each (420 passes, 11.03 to 14.15 s per file). The full-run reporter recorded the case and error code, without the actual and expected values. The specific failing assertion and cause remain unresolved. Isolated repeats do not reproduce full-run contention. No other case had a mixed pass/fail result.
+
+The fork's updated 30-day window ending December 30 at 08:53 UTC contained 12 PR workflow runs, eight successful and four cancelled, with no failed PR runs. Excluding cancellations gives 0 failures in 8 completed PR runs. The two failed manual runs above were separate. These samples do not establish a stable false-failure rate or an effect of these cuts on CI.
