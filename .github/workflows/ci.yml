@@ -40,7 +40,7 @@ jobs:
 
       - name: Check changed files
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'fb8ded9930d8eee07e0ee340ee2d56308bc1ce61' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -153,7 +153,7 @@ jobs:
       - name: Detect native changes
         id: native-changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'fb8ded9930d8eee07e0ee340ee2d56308bc1ce61' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -208,7 +208,8 @@ jobs:
           # The CLI-only test profile override is invisible to the manifest hash.
           key: test-opt0
           # PR caches are scoped to their merge ref and compete with the shared cache.
-          save-if: ${{ github.ref == 'refs/heads/beta-branch' }}
+          save-if: ${{ github.ref == 'refs/heads/bench/ci-1230-six' }}
+          prefix-key: bench-1230-six
           workspaces: |
             harbor-core
             src-tauri
