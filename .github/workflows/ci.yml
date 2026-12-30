@@ -223,6 +223,8 @@ jobs:
       - name: Test Tauri application
         if: steps.native-changes.outputs.changed == 'true'
         env:
+          # On Linux, libmpv can load OpenBLAS in each memory-limited archive worker.
+          OPENBLAS_NUM_THREADS: "1"
           TAURI_CONFIG: '{"bundle":{"externalBin":[],"resources":[]}}'
           # The games/ fixtures refuse to guess a root: each one canonicalizes
           # this path and asserts the directory is a child of it before
