@@ -181,19 +181,6 @@ test("a plugin's own results are still de-duplicated and capped", () => {
   );
 });
 
-test("a plugin's own results are still de-duplicated and capped", () => {
-  const many = Array.from({ length: 5 }, (_, i) => hit(`m${i}`));
-  const group = searchGroups(
-    { id: "p1", name: "One" },
-    [{ providerId: "one", providerName: "One", metas: [hit("m0"), hit("m0"), ...many] }],
-    3,
-  );
-  assert.deepEqual(
-    group?.metas.map((m) => m.id),
-    ["m0", "m1", "m2"],
-  );
-});
-
 test("the title that was asked for scores above loose matches of the same words", () => {
   // The apostrophe is furniture: it normalises away, so both spellings of the query score alike.
   for (const query of ["india got latent", "india's got latent"]) {

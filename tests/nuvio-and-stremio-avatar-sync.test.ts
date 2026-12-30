@@ -150,22 +150,3 @@ test("Nuvio profile avatar resolution and persistence", async (t) => {
     assert.equal(resolveNuvioAvatar(updated), null);
   });
 });
-
-test("Stremio primary profile avatar sync with settings", async () => {
-  localStorage.clear();
-  localStorage.setItem(
-    "harbor.settings",
-    JSON.stringify({ harborAvatar: "https://old.avatar.png" }),
-  );
-
-  // Simulate updateProfile logic in Stremio mode
-  const raw = localStorage.getItem("harbor.settings");
-  const parsed = JSON.parse(raw!);
-  parsed.harborAvatar = "https://new.stremio.avatar.png";
-  localStorage.setItem("harbor.settings", JSON.stringify(parsed));
-
-  assert.equal(
-    JSON.parse(localStorage.getItem("harbor.settings")!).harborAvatar,
-    "https://new.stremio.avatar.png",
-  );
-});

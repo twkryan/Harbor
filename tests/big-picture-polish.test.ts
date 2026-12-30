@@ -3,13 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { bpPosterOverride } from "../src/views/big-picture/bp-poster-override";
 
-const HOME = readFileSync("src/views/big-picture/bp-home.tsx", "utf8");
 const TILE = readFileSync("src/views/big-picture/bp-tile.tsx", "utf8");
-
-test("Big Picture home no longer adds an addons rail", () => {
-  assert.doesNotMatch(HOME, /BpAddonRow/);
-  assert.doesNotMatch(HOME, /band:\s*"addons"/);
-});
 
 test("a custom poster is an override only when it differs from the plain poster", () => {
   assert.deepEqual(bpPosterOverride("https://custom/poster.jpg", "https://meta/poster.jpg", true), {

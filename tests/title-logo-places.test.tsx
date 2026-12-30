@@ -47,14 +47,41 @@ const TvTitle = page(`${bigPicture}detail/bp-detail-hero.tsx`, "BpDetailHero", {
   "../bp-spotlight": { bpFacts: () => [] },
 });
 const watching: { logo?: string } = {};
+const WatchingPill = page(`${bigPicture}bp-cw-card-meta.tsx`, "BpCwCardPill", {
+  "@/components/icons/play-filled": { Play: () => <svg data-play /> },
+  "@/assets/trakt.svg": { default: "trakt.svg" },
+  "@/assets/simkl.png": { default: "simkl.png" },
+});
 const TvWatching = page(`${bigPicture}bp-cw-row.tsx`, "BpCwCard", {
+  "./bp-i18n": {
+    useBpT: () => (key: string, vars?: { n: number }) => (vars?.n ? String(vars.n) : key),
+  },
   "./use-bp-art": { useBpArt: () => ({}) },
   "./bp-cw-card-meta": {
     useBpCwCardMeta: () => watching,
     BpCwCardBadges: () => null,
-    BpCwCardPill: () => null,
+    BpCwCardPill: WatchingPill,
     bpCwCardLabel: () => quick.name,
   },
+});
+test("Nuvio and native cards show minutes remaining while external trackers show their logo", async () => {
+  await withDomPage(async ({ render, document }) => {
+    const state = { duration: 900_000, timeOffset: 180_000 };
+    for (const external of [undefined, "nuvio", "trakt", "simkl"]) {
+      await render(
+        <TvWatching item={{ _id: "tt123", type: "movie", name: "Fixture", state, external }} />,
+      );
+      const pill = document.querySelector("[data-bp-cw-pill]");
+      assert.ok(pill);
+      if (external === "trakt" || external === "simkl") {
+        assert.ok(pill.querySelector("img")?.getAttribute("src")?.startsWith(external));
+        assert.equal(pill.textContent, "");
+      } else {
+        assert.ok(pill.querySelector("[data-play]"));
+        assert.equal(pill.textContent, "12");
+      }
+    }
+  });
 });
 const HomeLogo = page("src/components/hero.tsx", "HeroTitlePlate");
 const About = page("src/components/player/xray/xray-about.tsx", "XrayAbout");

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { evaluateModule, quietImports } from "./helpers/evaluate-module.ts";
+import * as stats from "../src/lib/player/mpv-stats-format.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -58,55 +61,30 @@ test("formatCanvasResolution generates aspect ratio name and crop rect", () => {
   );
 });
 
-test("video output params take precedence over raw input params matching mpv stats.lua", () => {
-  // Input stream (demuxer) had dolbyvision and d3d11
-  const vParams = {
-    pixelformat: "d3d11",
-    colormatrix: "dolbyvision",
-    primaries: "bt.2020",
-    gamma: "pq",
+test("the overview uses filtered video parameters and reports peak only on HDR outputs", async () => {
+  const file = "src/components/player/keybind-stats-overlay.tsx";
+  const props: Record<string, unknown> = {
+    "video-params": { pixelformat: "d3d11", colormatrix: "dolbyvision", gamma: "pq" },
+    "video-out-params": { pixelformat: "p010", colormatrix: "bt.2020-ncl", gamma: "pq" },
+    "display-peak": 300,
   };
-  // Filter output (after format [dolbyvision=no hdr10plus=no]) has p010 and bt.2020-ncl
-  const vOutParams = {
-    pixelformat: "p010",
-    colormatrix: "bt.2020-ncl",
-    primaries: "bt.2020",
-    gamma: "pq",
-    "chroma-location": "uhd",
-  };
-
-  const activeVParams = vOutParams && Object.keys(vOutParams).length > 0 ? vOutParams : vParams;
-  const vFmtName = parseString(activeVParams?.pixelformat);
-  const vMatrix = parseString(activeVParams?.colormatrix);
-  const vChroma = parseString(activeVParams?.["chroma-location"]);
-
-  assert.equal(vFmtName, "p010");
-  assert.equal(vMatrix, "bt.2020-ncl");
-  assert.equal(vChroma, "uhd");
-
-  // On Page 1, Dolby Vision line is only rendered if active output matrix is dolbyvision
-  const showDoviPage1 = vMatrix === "dolbyvision" || vMatrix.includes("dolby");
-  assert.equal(
-    showDoviPage1,
-    false,
-    "Dolby Vision line must NOT be shown on Page 1 when stripped to bt.2020-ncl",
+  const { fetchPage1 } = evaluateModule(
+    file,
+    quietImports({
+      "@tauri-apps/api/core": {
+        invoke: async (_: string, { name }: { name: string }) => props[name] ?? null,
+      },
+      "@/lib/player/mpv-stats-format": stats,
+    }),
+    readFileSync(file, "utf8") + "\nexport { fetchPage1 };",
   );
-});
-
-test("HDR10 Display peak is strictly hidden for SDR transfer curves", () => {
-  const dispPeak = 300;
-
-  // SDR video (transfer is bt.1886 or srgb)
-  const sdrTransfer: string = "bt.1886";
-  const showSdrHdrDisp =
-    dispPeak != null && dispPeak > 0 && (sdrTransfer === "pq" || sdrTransfer === "hlg");
-  assert.equal(showSdrHdrDisp, false, "HDR10 Display must never appear for SDR transfers");
-
-  // HDR video (transfer is pq)
-  const hdrTransfer: string = "pq";
-  const showHdrDisp =
-    dispPeak != null && dispPeak > 0 && (hdrTransfer === "pq" || hdrTransfer === "hlg");
-  assert.equal(showHdrDisp, true, "HDR10 Display should appear for PQ HDR transfer");
+  props["video-target-params"] = { gamma: "bt.1886" };
+  const sdr = await fetchPage1();
+  assert.match(sdr, /Format: p010/);
+  assert.match(sdr, /Colormatrix: bt\.2020-ncl/);
+  assert.doesNotMatch(sdr, /Dolby Vision:|HDR10: Display:/);
+  props["video-target-params"] = { gamma: "pq" };
+  assert.match(await fetchPage1(), /HDR10: Display: 0 \/ 300/);
 });
 
 test("tokenizeStatsLine correctly isolates parameter keys from values while preserving spacing", () => {
@@ -137,52 +115,6 @@ test("tokenizeStatsLine correctly isolates parameter keys from values while pres
   assert.equal(t4[1].text, "ID:");
 });
 
-test("detects abnormal dropped frames, A-V drift, and timing spikes for red highlighting", () => {
-  // Test dropped frames regex
-  const dropRegex = /(\b[1-9]\d*\s*\((?:decoder|output|mistimed|delayed)\))/g;
-
-  // 0 drops -> no abnormal matches
-  const normalDrops = " 0 (decoder)  0 (output)";
-  const normalMatches = normalDrops.match(dropRegex);
-  assert.equal(normalMatches, null);
-
-  // Positive drops -> matches abnormal drops
-  const abnormalDrops = " 12 (decoder)  0 (output)  4 (mistimed)";
-  const abnormalMatches = abnormalDrops.match(dropRegex);
-  assert.deepEqual(abnormalMatches, ["12 (decoder)", "4 (mistimed)"]);
-
-  // A-V sync: pure red text when above zero (> 0) or in bad condition (>= 50ms)
-  const isBadAv = (val: string) => {
-    const n = parseInt(val.replace(/[^0-9+-]/g, ""), 10);
-    return !isNaN(n) && (n > 0 || Math.abs(n) >= 50);
-  };
-  assert.equal(isBadAv("+0"), false);
-  assert.equal(isBadAv("-5"), false);
-  assert.equal(isBadAv("+1"), true);
-  assert.equal(isBadAv("+15"), true);
-  assert.equal(isBadAv("+150"), true);
-  assert.equal(isBadAv("-60"), true);
-
-  // Timing budget spikes (>= 50,000 µs)
-  const isTimingOverrun = (val: number) => val >= 50000;
-  assert.equal(isTimingOverrun(16666), false);
-  assert.equal(isTimingOverrun(42927), false);
-  assert.equal(isTimingOverrun(244435), true);
-
-  // Microseconds rescaling from nanoseconds
-  const ppUs = (ns: number | undefined) => String(Math.round((ns || 0) / 1000)).padStart(6, " ");
-  // 569,880 ns = 570 µs (not abnormal, should not be red)
-  const us1 = Math.round(569880 / 1000);
-  assert.equal(us1, 570);
-  assert.equal(us1 >= 16666, false);
-  assert.equal(ppUs(569880), "   570");
-
-  // 8,676,960 ns = 8677 µs (8.68 ms, normal frame total)
-  const usTotal = Math.round(8676960 / 1000);
-  assert.equal(usTotal, 8677);
-  assert.equal(usTotal >= 25000, false);
-});
-
 test("Page 0 Internal Performance Info isolates perf-info passes and loaded scripts", () => {
   // Test tokenization of internal performance entries (e.g., "[1] lua/stats: 145 µs")
   const t1 = tokenizeStatsLine("  [1] lua/stats: 145 µs");
@@ -197,17 +129,6 @@ test("Page 0 Internal Performance Info isolates perf-info passes and loaded scri
   const t2 = tokenizeStatsLine("  [2] vo/gpu-next/render: 8520 µs");
   assert.equal(t2[1].type, "key");
   assert.equal(t2[1].text, "[2] vo/gpu-next/render:");
-
-  // Test Page 0 meta definition
-  const STATS_PAGES: Record<number, string> = {
-    0: "Internal Performance Info",
-    1: "Overview",
-    2: "Frame Timings",
-    3: "Cache Info",
-    4: "Active Key Bindings",
-    5: "Selected Tracks Info",
-  };
-  assert.equal(STATS_PAGES[0], "Internal Performance Info");
 });
 
 test("validateInputConf accurately validates key bindings and skips invalid lines", () => {
@@ -228,37 +149,6 @@ justAKeyWithoutCommand
   const empty = validateInputConf("");
   assert.equal(empty.valid, 0);
   assert.equal(empty.skipped, 0);
-});
-
-test("Page 4 formats key bindings grouped by category with official mpv keybinds", () => {
-  const binds = [
-    { key: "SPACE", cmd: "cycle pause", comment: "toggle pause" },
-    { key: "RIGHT", cmd: "seek 5", comment: "seek 5s" },
-    { key: "UP", cmd: "add volume 2", comment: "vol up" },
-  ];
-  const groups: Record<string, Array<{ key: string; cmd: string; comment?: string }>> = {};
-  for (const b of binds) {
-    const cat = b.cmd.trim().split(/\s+/)[0].toLowerCase() || "misc";
-    if (!groups[cat]) groups[cat] = [];
-    groups[cat].push(b);
-  }
-  assert.equal(groups["cycle"].length, 1);
-  assert.equal(groups["seek"].length, 1);
-  assert.equal(groups["add"].length, 1);
-  assert.equal(groups["cycle"][0].key, "SPACE");
-});
-
-test("existing basic stats vs advanced stats mode routing", () => {
-  // When mpvDetailedStats is false (default), stats overlay uses basic overlay
-  const settingsBasic = { mpvDetailedStats: false };
-  const resolveOverlayMode = (s: { mpvDetailedStats?: boolean }) =>
-    s.mpvDetailedStats ? "keybind-advanced" : "basic-stats";
-
-  assert.equal(resolveOverlayMode(settingsBasic), "basic-stats");
-
-  // When mpvDetailedStats is true, stats overlay uses advanced KeybindStatsOverlay
-  const settingsAdvanced = { mpvDetailedStats: true };
-  assert.equal(resolveOverlayMode(settingsAdvanced), "keybind-advanced");
 });
 
 test("customScriptsMpvLines formats enabled scripts and ignores disabled ones", () => {
@@ -300,33 +190,6 @@ test("enhanced validateInputConf checks key combinations and known mpv commands"
   const check = validateInputConf(conf);
   assert.equal(check.valid, 9);
   assert.equal(check.skipped, 4);
-});
-
-test("OSD banner formatting and single instance deduplication invariants", () => {
-  // Verifies that OSD text formatting handles embedded mpv formatting and escapes
-  const rawOsd = "Speed: 1.25x\\nVolume: 80%\\t(Unmuted)";
-  const formatted = rawOsd.replace(/\\n/g, "\n").replace(/\\t/g, "  ");
-  assert.ok(formatted.includes("\n"));
-  assert.ok(!formatted.includes("\\n"));
-  assert.ok(formatted.includes("  (Unmuted)"));
-});
-
-test("HDR to SDR d3d11-flip safeguard invariant", () => {
-  // Preserves Harbor's invariant that flip model is disabled specifically when HDR-to-SDR tonemapping
-  // on Windows to avoid black screen / composition glitches in embedded HWND
-  function resolveD3d11Flip(
-    d3d11FlipOption: boolean | undefined,
-    hdrToSdr: boolean | undefined,
-  ): string | null {
-    if (d3d11FlipOption && hdrToSdr) {
-      return "no";
-    }
-    return null;
-  }
-
-  assert.equal(resolveD3d11Flip(true, true), "no");
-  assert.equal(resolveD3d11Flip(true, false), null);
-  assert.equal(resolveD3d11Flip(false, true), null);
 });
 
 test("customShadersMpvLines formats enabled shaders into platform-separated chain", async () => {
@@ -396,115 +259,4 @@ test("fullShaderChain production path appends enabled custom shaders", async () 
   const chain = fullShaderChain(settings, {} as any, "off");
   assert.ok(chain.includes("C:/shaders/fsrcnnx.glsl"));
   assert.ok(!chain.includes("C:/shaders/disabled.glsl"));
-});
-
-test("HDR to SDR transitions track (on, oled) pair and reset properties on disable", () => {
-  let appliedHdrToSdr: { on: boolean; oled: boolean } | null = null;
-  const propertiesSet: Array<[string, string]> = [];
-
-  function setHdrToSdr(on: boolean, oled?: boolean) {
-    const isOled = Boolean(oled);
-    if (appliedHdrToSdr && appliedHdrToSdr.on === on && appliedHdrToSdr.oled === isOled) return;
-    appliedHdrToSdr = { on, oled: isOled };
-    propertiesSet.length = 0;
-    if (on) {
-      propertiesSet.push(
-        ["tone-mapping", "spline"],
-        ["gamut-mapping-mode", "perceptual"],
-        ["hdr-compute-peak", "yes"],
-        ["hdr-contrast-recovery", "0.30"],
-        ["hdr-peak-percentile", "99.995"],
-        ["dither-depth", "auto"],
-        ["target-trc", "bt.1886"],
-        ["target-prim", "bt.709"],
-        ["target-contrast", isOled ? "inf" : "auto"],
-      );
-    } else {
-      propertiesSet.push(
-        ["tone-mapping", "auto"],
-        ["gamut-mapping-mode", "auto"],
-        ["hdr-compute-peak", "auto"],
-        ["hdr-contrast-recovery", "0"],
-        ["hdr-peak-percentile", "0"],
-        ["dither-depth", "auto"],
-        ["target-trc", "auto"],
-        ["target-prim", "auto"],
-        ["target-contrast", "auto"],
-      );
-    }
-  }
-
-  // Initial on with LCD
-  setHdrToSdr(true, false);
-  assert.equal(propertiesSet.find(([k]) => k === "target-contrast")?.[1], "auto");
-
-  // Switching panel to OLED updates target-contrast even while HDR-to-SDR is already on
-  setHdrToSdr(true, true);
-  assert.equal(propertiesSet.find(([k]) => k === "target-contrast")?.[1], "inf");
-
-  // Redundant call with same (on, oled) is no-op
-  propertiesSet.length = 0;
-  setHdrToSdr(true, true);
-  assert.equal(propertiesSet.length, 0);
-
-  // Disabling restores all properties including hdr-compute-peak, recovery, percentile
-  setHdrToSdr(false, true);
-  assert.equal(propertiesSet.find(([k]) => k === "hdr-compute-peak")?.[1], "auto");
-  assert.equal(propertiesSet.find(([k]) => k === "hdr-contrast-recovery")?.[1], "0");
-  assert.equal(propertiesSet.find(([k]) => k === "hdr-peak-percentile")?.[1], "0");
-});
-
-test("stats polling request tagging and in-flight guard prevents stale page overwrites", async () => {
-  let inFlight = false;
-  let currentRequestId = 0;
-  let activePage: number | null = 1;
-  let appliedContent = "";
-
-  async function mockFetch(page: number, delayMs: number, resultText: string) {
-    if (inFlight) return;
-    inFlight = true;
-    const reqId = ++currentRequestId;
-    try {
-      await new Promise((r) => setTimeout(r, delayMs));
-    } finally {
-      inFlight = false;
-    }
-    // Only apply if reqId is still latest and page matches activePage
-    if (reqId === currentRequestId && activePage === page) {
-      appliedContent = resultText;
-    }
-  }
-
-  // Slow request for page 1 starts
-  const p1 = mockFetch(1, 50, "Page 1 Content");
-  // User switches to page 2: activePage updates, resets inFlight, and invalidates reqId
-  activePage = 2;
-  inFlight = false;
-  currentRequestId++;
-  const p2 = mockFetch(2, 10, "Page 2 Content");
-
-  await Promise.all([p1, p2]);
-  // Page 1 resolved after switch, but must NOT overwrite Page 2!
-  assert.equal(appliedContent, "Page 2 Content");
-});
-
-test("advanced stats overlay and toggle are gated on mpv engine", () => {
-  function shouldMountKeybindStats(
-    settings: { mpvDetailedStats: boolean },
-    engine: "html5" | "mpv",
-  ): boolean {
-    return settings.mpvDetailedStats && engine === "mpv";
-  }
-
-  function shouldHandleStatsToggle(
-    settings: { mpvDetailedStats: boolean },
-    engine: "html5" | "mpv",
-  ): boolean {
-    return settings.mpvDetailedStats && engine === "mpv";
-  }
-
-  assert.equal(shouldMountKeybindStats({ mpvDetailedStats: true }, "mpv"), true);
-  assert.equal(shouldMountKeybindStats({ mpvDetailedStats: true }, "html5"), false);
-  assert.equal(shouldHandleStatsToggle({ mpvDetailedStats: true }, "html5"), false);
-  assert.equal(shouldHandleStatsToggle({ mpvDetailedStats: false }, "mpv"), false);
 });

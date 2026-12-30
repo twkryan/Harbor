@@ -184,6 +184,7 @@ test("who is opened at every start keeps their public page, whoever was here las
 
 test("the profiles of a Nuvio account keep the name that was typed for a party", async (t) => {
   let now!: Now;
+  const pushedAliases: string[] = [];
   const { unmount } = await openWithNuvio(
     ownPage((seen) => (now = seen)),
     () => {
@@ -191,10 +192,14 @@ test("the profiles of a Nuvio account keep the name that was typed for a party",
       localStorage.setItem("harbor.theme-session.nuvio", JSON.stringify(session("one")));
       reloadSession(true);
       const others = globalThis.fetch;
-      globalThis.fetch = (async (input: string, init?: RequestInit) =>
-        String(input).includes("/themes/api/social")
-          ? Response.json({ alias: "Captain One" })
-          : others(input, init)) as typeof fetch;
+      globalThis.fetch = (async (input: string, init?: RequestInit) => {
+        if (!String(input).includes("/themes/api/social")) return others(input, init);
+        if (String(input).endsWith("/me/profile") && init?.body) {
+          const { alias } = JSON.parse(String(init.body));
+          if (alias) pushedAliases.push(alias);
+        }
+        return Response.json({ alias: "Captain One" });
+      }) as typeof fetch;
       return family;
     },
   );
@@ -205,6 +210,11 @@ test("the profiles of a Nuvio account keep the name that was typed for a party",
   await act(() => void now.profiles.selectProfile("nuvio-2"));
   await settle(500);
   assert.deepEqual([now.profiles.activeId, now.party.displayName], ["nuvio-2", "Robin"]);
+  assert.deepEqual(
+    now.profiles.profiles.map((p) => p.name),
+    ["One", "Two"],
+  );
+  assert.deepEqual(pushedAliases, []);
 });
 
 test("a list that somebody changed goes to their own public page only", async (t) => {

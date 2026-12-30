@@ -4,17 +4,33 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error Node test types are intentionally outside the browser-only tsconfig.
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { evaluateModule } from "./helpers/evaluate-module.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const library = read("src/views/manga/manga-library.tsx");
-const row = read("src/views/manga/manga-poster-row.tsx");
 const manga = read("src/views/manga.tsx");
 
-test("manga library drops the spotlight hero, its rail, and the section ring", () => {
-  assert.doesNotMatch(library, /MangaPosterRow/, "spotlight rail must be gone");
-  assert.doesNotMatch(library, /Latest addition/, "spotlight hero copy must be gone");
-  assert.doesNotMatch(library, /spotlight/, "spotlight destructure must be gone");
-  assert.doesNotMatch(library, /ring-1 ring-edge-soft/, "section ring must be gone");
+test("poster buttons show a ring by default and allow the grid to opt out", () => {
+  const { MemoPosterButton } = evaluateModule("src/views/manga/manga-poster-row.tsx", {
+    "@/components/poster": {
+      Poster: ({ className }: { className: string }) => createElement("div", { className }),
+    },
+    "@/components/row": {},
+    "@/lib/use-manga-context": { useMangaContext: () => ({}) },
+  });
+  const props = {
+    m: { id: "m1", title: "Fixture" },
+    onOpen: () => {},
+    award: false,
+    releasePosters: true,
+  };
+  assert.match(renderToStaticMarkup(createElement(MemoPosterButton, props)), /harbor-card-ring/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(createElement(MemoPosterButton, { ...props, ring: false })),
+    /harbor-card-ring/,
+  );
 });
 
 test("manga library anchors favorites and lists sections", () => {
@@ -28,11 +44,6 @@ test("manga library renders the poster grid with swap animation and jump highlig
   assert.match(library, /animate-media-swap/, "tray swap animation missing");
   assert.match(library, /hset-jumped/, "jump highlight missing");
   assert.match(library, /scrollRef/, "scroll ref wiring missing");
-});
-
-test("manga poster row exports the memo button with an optional ring", () => {
-  assert.match(row, /export const MemoPosterButton/, "MemoPosterButton must be exported");
-  assert.match(row, /ring\?: boolean/, "ring prop must be optional");
 });
 
 test("manga view wires the library scroll ref into the screen", () => {
