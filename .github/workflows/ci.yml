@@ -40,7 +40,7 @@ jobs:
 
       - name: Check changed files
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'fb8ded9930d8eee07e0ee340ee2d56308bc1ce61' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -155,7 +155,7 @@ jobs:
       - name: Detect native changes
         id: native-changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'fb8ded9930d8eee07e0ee340ee2d56308bc1ce61' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -207,6 +207,7 @@ jobs:
         if: steps.native-changes.outputs.changed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: bench-1230-base
           workspaces: |
             harbor-core
             src-tauri
