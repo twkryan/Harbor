@@ -205,6 +205,8 @@ jobs:
         if: steps.native-changes.outputs.changed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
+          # The CLI-only test profile override is invisible to the manifest hash.
+          key: test-opt0
           # PR caches are scoped to their merge ref and compete with the shared cache.
           save-if: ${{ github.ref == 'refs/heads/beta-branch' }}
           workspaces: |
