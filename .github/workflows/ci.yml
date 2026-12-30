@@ -109,18 +109,16 @@ jobs:
 
   # The same files as `vp run test`. In one piece they take about half an hour here.
   tests:
-    name: Tests ${{ matrix.part }} of 3
+    name: Tests ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@v1
@@ -136,7 +134,7 @@ jobs:
         run: >-
           node --import ./scripts/node-test-environment.mjs
           --experimental-loader ./scripts/node-test-loader.mjs
-          --test --test-shard=${{ matrix.part }}/3
+          --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }}
           tests/*.test.ts tests/*.test.tsx tests/*.test.mjs
 
   native:
@@ -207,6 +205,8 @@ jobs:
         if: steps.native-changes.outputs.changed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
+          # PR caches are scoped to their merge ref and compete with the shared cache.
+          save-if: ${{ github.ref == 'refs/heads/beta-branch' }}
           workspaces: |
             harbor-core
             src-tauri
@@ -230,4 +230,8 @@ jobs:
           mkdir -p "$HARBOR_GAME_TEST_ROOT"
           # games/ serializes on process-global mutexes taken with try_lock,
           # so concurrent tests fail each other with archive_busy.
-          cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+          # Avoid inheriting the Android dev optimizations for the crate and its dependencies.
+          cargo test --manifest-path src-tauri/Cargo.toml \
+            --config profile.test.opt-level=0 \
+            --config 'profile.test.package."*".opt-level=0' \
+            -- --test-threads=1
