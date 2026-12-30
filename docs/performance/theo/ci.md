@@ -40,3 +40,15 @@ gh run view 52145095305 --repo twkryan/Harbor --json createdAt,headSha,attempt,s
 ```
 
 Wait is dispatch to the last job finish, including queue. Runner seconds sum job durations including setup and post steps. Rounded minutes round each job up separately. A null group has no complete measurement. Inspect unsuccessful jobs and skipped steps before comparing. A faster failure does not count as a win.
+
+## Measured follow-up on the fork
+
+[Baseline](https://github.com/twkryan/Harbor/actions/runs/52145095305) and [candidate](https://github.com/twkryan/Harbor/actions/runs/52575799706) were manual runs on the same application code. All Node and native jobs passed. Both Frontend jobs stopped on 44 formatting issues in the full tree, so these runs do not measure a successful full pipeline.
+
+| Path                                | Baseline wait | Candidate wait | Baseline runner seconds | Candidate runner seconds |
+| ----------------------------------- | ------------: | -------------: | ----------------------: | -----------------------: |
+| Node                                |         522 s |          221 s |                   1,370 |                    1,585 |
+| Native including detection          |       2,057 s |          826 s |                   2,051 |                    1,281 |
+| Whole run including failed Frontend |       2,057 s |          826 s |                   3,463 |                    2,900 |
+
+Observed wait fell 60% while total runner time fell 16%. Node alone used 16% more runner time. The sample contains one run per configuration on different days, with no guarantee of identical caches or runner load. Use the 30-day estimates above only as scenarios.
