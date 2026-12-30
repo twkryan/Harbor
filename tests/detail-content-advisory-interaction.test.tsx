@@ -206,6 +206,24 @@ test("a hidden Content Advisory on a TMDB title can be shown, with no IMDb reque
     );
     assert.equal(imdbLookups, 1, "re-expanding a verified title must reuse its IMDb ID");
     assert.deepEqual(loadDetailCustomization().hidden, []);
+
+    const preference = "harbor.content-advisory.keep-expanded";
+    const keepExpanded = () =>
+      document.querySelector('[data-testid="parents-guide-section"] [role="checkbox"]');
+    const remount = async (key: string) => {
+      await React.act(async () =>
+        root.render(React.createElement(ParentsGuidePanel, { key, meta, imdbId: "tt1234567" })),
+      );
+      return document
+        .querySelector('[aria-controls="parents-guide-content"]')
+        ?.getAttribute("aria-expanded");
+    };
+    await click(keepExpanded());
+    assert.equal(localStorage.getItem(preference), "1");
+    assert.equal(await remount("saved"), "true");
+    await click(keepExpanded());
+    assert.equal(localStorage.getItem(preference), null);
+    assert.equal(await remount("cleared"), "false");
   } finally {
     await React.act(async () => root.unmount());
     dom.window.close();

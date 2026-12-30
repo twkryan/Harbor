@@ -4,10 +4,34 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error Node test types are intentionally outside the browser-only tsconfig.
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { evaluateModule } from "./helpers/evaluate-module.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const library = read("src/views/manga/manga-library.tsx");
 const manga = read("src/views/manga.tsx");
+
+test("poster buttons show a ring by default and allow the grid to opt out", () => {
+  const { MemoPosterButton } = evaluateModule("src/views/manga/manga-poster-row.tsx", {
+    "@/components/poster": {
+      Poster: ({ className }: { className: string }) => createElement("div", { className }),
+    },
+    "@/components/row": {},
+    "@/lib/use-manga-context": { useMangaContext: () => ({}) },
+  });
+  const props = {
+    m: { id: "m1", title: "Fixture" },
+    onOpen: () => {},
+    award: false,
+    releasePosters: true,
+  };
+  assert.match(renderToStaticMarkup(createElement(MemoPosterButton, props)), /harbor-card-ring/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(createElement(MemoPosterButton, { ...props, ring: false })),
+    /harbor-card-ring/,
+  );
+});
 
 test("manga library anchors favorites and lists sections", () => {
   assert.match(library, /id="manga-favorites"/, "favorites section anchor missing");

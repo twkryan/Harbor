@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { evaluateModule, quietImports } from "./helpers/evaluate-module.ts";
+import * as stats from "../src/lib/player/mpv-stats-format.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -58,39 +61,30 @@ test("formatCanvasResolution generates aspect ratio name and crop rect", () => {
   );
 });
 
-test("video output params take precedence over raw input params matching mpv stats.lua", () => {
-  // Input stream (demuxer) had dolbyvision and d3d11
-  const vParams = {
-    pixelformat: "d3d11",
-    colormatrix: "dolbyvision",
-    primaries: "bt.2020",
-    gamma: "pq",
+test("the overview uses filtered video parameters and reports peak only on HDR outputs", async () => {
+  const file = "src/components/player/keybind-stats-overlay.tsx";
+  const props: Record<string, unknown> = {
+    "video-params": { pixelformat: "d3d11", colormatrix: "dolbyvision", gamma: "pq" },
+    "video-out-params": { pixelformat: "p010", colormatrix: "bt.2020-ncl", gamma: "pq" },
+    "display-peak": 300,
   };
-  // Filter output (after format [dolbyvision=no hdr10plus=no]) has p010 and bt.2020-ncl
-  const vOutParams = {
-    pixelformat: "p010",
-    colormatrix: "bt.2020-ncl",
-    primaries: "bt.2020",
-    gamma: "pq",
-    "chroma-location": "uhd",
-  };
-
-  const activeVParams = vOutParams && Object.keys(vOutParams).length > 0 ? vOutParams : vParams;
-  const vFmtName = parseString(activeVParams?.pixelformat);
-  const vMatrix = parseString(activeVParams?.colormatrix);
-  const vChroma = parseString(activeVParams?.["chroma-location"]);
-
-  assert.equal(vFmtName, "p010");
-  assert.equal(vMatrix, "bt.2020-ncl");
-  assert.equal(vChroma, "uhd");
-
-  // On Page 1, Dolby Vision line is only rendered if active output matrix is dolbyvision
-  const showDoviPage1 = vMatrix === "dolbyvision" || vMatrix.includes("dolby");
-  assert.equal(
-    showDoviPage1,
-    false,
-    "Dolby Vision line must NOT be shown on Page 1 when stripped to bt.2020-ncl",
+  const { fetchPage1 } = evaluateModule(
+    file,
+    quietImports({
+      "@tauri-apps/api/core": {
+        invoke: async (_: string, { name }: { name: string }) => props[name] ?? null,
+      },
+      "@/lib/player/mpv-stats-format": stats,
+    }),
+    readFileSync(file, "utf8") + "\nexport { fetchPage1 };",
   );
+  props["video-target-params"] = { gamma: "bt.1886" };
+  const sdr = await fetchPage1();
+  assert.match(sdr, /Format: p010/);
+  assert.match(sdr, /Colormatrix: bt\.2020-ncl/);
+  assert.doesNotMatch(sdr, /Dolby Vision:|HDR10: Display:/);
+  props["video-target-params"] = { gamma: "pq" };
+  assert.match(await fetchPage1(), /HDR10: Display: 0 \/ 300/);
 });
 
 test("tokenizeStatsLine correctly isolates parameter keys from values while preserving spacing", () => {

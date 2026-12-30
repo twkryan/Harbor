@@ -3,6 +3,28 @@ import assert from "node:assert/strict";
 import "./_localstorage-stub.ts";
 import { mpvBridgeHarness, flushBridge } from "./helpers/mpv-bridge-harness.ts";
 
+test("changing only the OLED target retunes SDR once and disabling restores macOS defaults", async () => {
+  const h = mpvBridgeHarness(undefined, { anime4k: false, hdrToSdr: false, embed: true }, "macos");
+  const apply = async (on: boolean, oled: boolean) => {
+    h.commands.length = 0;
+    h.bridge.setHdrToSdr?.(on, oled);
+    await flushBridge();
+    return new Map(
+      h.commands
+        .filter((c) => c.command === "mpv_set_property")
+        .map((c) => [c.args.name, c.args.value]),
+    );
+  };
+  assert.equal((await apply(true, false)).get("target-contrast"), "auto");
+  assert.equal((await apply(true, true)).get("target-contrast"), "inf");
+  assert.equal((await apply(true, true)).size, 0);
+  const reset = await apply(false, true);
+  assert.equal(reset.get("target-contrast"), "auto");
+  assert.equal(reset.get("hdr-compute-peak"), "auto");
+  assert.equal(reset.get("hdr-contrast-recovery"), "0");
+  assert.equal(reset.get("hdr-peak-percentile"), "0");
+});
+
 test("Windows starts with automatic output and migrates legacy HDR preferences once", async () => {
   Object.assign(window, {
     __TAURI_INTERNALS__: {},

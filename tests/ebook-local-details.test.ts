@@ -91,17 +91,15 @@ test("editing is restricted to local books and oversized cover data is rejected"
       }),
     /title cannot be empty/,
   );
-  assert.throws(
-    () =>
-      saveLocalEBookDetails(source, {
-        title: "PDF",
-        authors: [],
-        description: "",
-        genres: [],
-        cover: "data:image/png;base64,abcd",
-      }),
-    /cover is too large/,
-  );
+  const details = { title: "PDF", authors: [], description: "", genres: [] };
+  const jpeg = "data:image/jpeg;base64,";
+  for (const cover of ["data:image/png;base64,abcd", jpeg.padEnd(750_001, "A")]) {
+    assert.throws(() => saveLocalEBookDetails(source, { ...details, cover }), /cover is too large/);
+  }
+  const cover = jpeg.padEnd(750_000, "A");
+  saveLocalEBookDetails(source, { ...details, cover });
+  assert.equal(localEBookDetails(source.id)?.cover?.length, cover.length);
+  resetLocalEBookDetails(source);
 });
 
 test("the persisted local override survives a simulated reload", () => {

@@ -212,6 +212,7 @@ test("transferPrimaryNuvioProfile execution swaps account-scoped and legacy cach
     profiles: [
       { profile_index: 1, name: "Profile 1", pin_enabled: false },
       { profile_index: 2, name: "Profile 2", pin_enabled: false },
+      { profile_index: 3, name: "Profile 3", pin_enabled: false },
     ],
     activeProfileIndex: 1,
   };
@@ -236,6 +237,18 @@ test("transferPrimaryNuvioProfile execution swaps account-scoped and legacy cach
   try {
     const ok = await transferPrimaryNuvioProfile(2);
     assert.equal(ok, true, "transfer must succeed when all cloud operations succeed");
+    const saved = JSON.parse(localStorage.getItem("harbor.nuvio.state.v1")!);
+    assert.deepEqual(
+      saved.profiles.map((profile: { profile_index: number; name: string }) => [
+        profile.profile_index,
+        profile.name,
+      ]),
+      [
+        [1, "Profile 2"],
+        [2, "Profile 1"],
+        [3, "Profile 3"],
+      ],
+    );
     assert.equal(localStorage.getItem("harbor.search.recent.nuvio-1"), '["heat"]');
     assert.equal(localStorage.getItem("harbor.search.recent.nuvio-2"), null);
 
@@ -340,7 +353,37 @@ test("multi-account isolation: transferring Account A leaves Account B caches co
   }
 });
 
-test("remapPendingChangesProfileId remaps embedded row.profile_id for pending synchronization mutations", () => {
+test("moving a slot preserves pending coordinates, playback progress and deletions", () => {
+  const progress = {
+    token: "p",
+    kind: "progress",
+    deleted: false,
+    row: {
+      content_id: "tt123",
+      profile_id: 1,
+      season: 1,
+      episode: 2,
+      progress_key: "tt123_s1e2",
+      progress_seconds: 15,
+      duration_seconds: 60,
+    },
+  };
+  const watched = {
+    token: "w",
+    kind: "watched",
+    deleted: true,
+    deletedAt: 123,
+    row: { content_id: "tt456", profile_id: 1 },
+  };
+  const pending = { 'progress:["tt123",1,2]': progress, 'watched:["tt456",null,null]': watched };
+  const remapped = remapPendingChangesProfileId(JSON.stringify(pending), 2);
+  assert.ok(remapped);
+  progress.row.profile_id = 2;
+  watched.row.profile_id = 2;
+  assert.deepEqual(JSON.parse(remapped), pending);
+});
+
+test("legacy pending mutation arrays also move to the new slot", () => {
   const pending = {
     mutations: [
       {
