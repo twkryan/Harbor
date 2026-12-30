@@ -6,16 +6,16 @@ Base `439aa935e` has 2,181 Node entry files (1,677 TS, 275 TSX and 229 MJS). Thi
 
 The 30 days ending 2026-12-27 17:28 UTC contained no PRs or completed runs in the authorized fork. Its historical PR false-failure rate is **unknown**. The subsequent manual Code Quality runs are independent reference points. Read job start and completion times with `gh run view <id> --repo twkryan/Harbor --json jobs,createdAt,updatedAt`.
 
-| Manual run  | Revision  | Dispatch to finish | JS jobs                      | Outcome                                                             |
-| ----------- | --------- | -----------------: | ---------------------------- | ------------------------------------------------------------------- |
-| 52145095305 | 56d50febd |            34m 17s | 3/3 passed, last at 8m 42s   | Frontend failed checking changed files. Native finished last.       |
-| 52575799706 | 2a1b53764 |            13m 46s | 10/10 passed, last at 3m 41s | Frontend failed checking changed files. Native tests finished last. |
+| Manual run  | Revision  | Dispatch to finish | JS jobs                      | Outcome                                                                        |
+| ----------- | --------- | -----------------: | ---------------------------- | ------------------------------------------------------------------------------ |
+| 52145095305 | 56d50febd |            34m 17s | 3/3 passed, last at 8m 42s   | Frontend failed on 44 full-tree formatting issues. Native finished last.       |
+| 52575799706 | 2a1b53764 |            13m 46s | 10/10 passed, last at 3m 41s | Frontend failed on 44 full-tree formatting issues. Native tests finished last. |
 
 The first CI tree has 2,174 test files. The second changed the job layout. Neither run includes the cuts in this audit. The ten shards split one suite and cannot establish flakiness. Neither workflow failure came from a JS assertion. Changes to JS tests alone would leave the native critical path in both samples.
 
 ## Good tests from local agent runs
 
-Reviewed Harbor activity through T3 for the same window, including implementation and review sessions. The accessible history is concentrated on December 25?27 and some tool output is truncated. Counted evidence by scenario to avoid counting retries and copied logs as independent defects. These are observed red cases tied to fixes, including tests written to reproduce a problem. They do not establish how often pre-existing tests caught regressions.
+Reviewed Harbor activity through T3 for the same window, including implementation and review sessions. The accessible history is concentrated on December 25 to 27 and some tool output is truncated. Counted evidence by scenario to avoid counting retries and copied logs as independent defects. These are observed red cases tied to fixes, including tests written to reproduce a problem. They do not establish how often pre-existing tests caught regressions.
 
 | Keep these files in tests/                                                                                                                        | Evidence and fix                                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
