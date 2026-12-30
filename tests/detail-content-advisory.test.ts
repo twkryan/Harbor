@@ -201,28 +201,6 @@ test("imdb advisory cache: genuinely unavailable data (404 or empty categories) 
   clearParentsGuideCache();
 });
 
-test("parents guide panel: keep-expanded preference defaults to collapsed and respects localStorage flag", () => {
-  const STORAGE_KEY = "harbor.content-advisory.keep-expanded";
-
-  // Simulate missing preference -> defaults to collapsed
-  assert.equal(localStorage.getItem(STORAGE_KEY), null);
-  const defaultKeepExpanded = localStorage.getItem(STORAGE_KEY) === "1";
-  assert.equal(defaultKeepExpanded, false);
-  const defaultCollapsed = !defaultKeepExpanded;
-  assert.equal(defaultCollapsed, true);
-
-  // Simulate user ticking "Keep expanded"
-  localStorage.setItem(STORAGE_KEY, "1");
-  const storedKeepExpanded = localStorage.getItem(STORAGE_KEY) === "1";
-  assert.equal(storedKeepExpanded, true);
-  const nextCollapsed = !storedKeepExpanded;
-  assert.equal(nextCollapsed, false);
-
-  // Simulate user unticking "Keep expanded"
-  localStorage.removeItem(STORAGE_KEY);
-  assert.equal(localStorage.getItem(STORAGE_KEY), null);
-});
-
 test("imdb advisory cache: HTTP 200 GraphQL error responses are treated as transient failures and not cached", async () => {
   clearParentsGuideCache();
 

@@ -1,7 +1,7 @@
 // @ts-expect-error Node test types are intentionally outside the browser tsconfig.
 import assert from "node:assert/strict";
 // @ts-expect-error Node test types are intentionally outside the browser tsconfig.
-import test from "node:test";
+import test, { after } from "node:test";
 import type { EBook } from "../src/lib/ebook/api";
 import {
   applyLocalEBookDetails,
@@ -140,7 +140,7 @@ test("removing a custom cover retains other edits and restores original artwork"
   resetLocalEBookDetails(source);
 });
 
-test("restore the test environment storage descriptor", () => {
+after(() => {
   if (original) Object.defineProperty(globalThis, "localStorage", original);
   else Reflect.deleteProperty(globalThis, "localStorage");
 });

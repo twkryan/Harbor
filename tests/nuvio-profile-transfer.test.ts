@@ -4,17 +4,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   transferPrimaryNuvioProfile,
+  getPinCacheKey,
   markNuvioProfileUnlocked,
   clearNuvioSessionUnlocks,
 } from "../src/lib/nuvio/nuvio-profiles";
-import { remapPendingChangesProfileId } from "../src/lib/nuvio/nuvio-sync";
+import { getPlaybackItemsKey } from "../src/lib/nuvio/nuvio-playback";
+import {
+  getDismissedNextUpStorageKey,
+  getNuvioAddonsCacheKey,
+  getPendingSyncKey,
+  getWatchProgressKey,
+  getWatchedItemsKey,
+  remapPendingChangesProfileId,
+} from "../src/lib/nuvio/nuvio-sync";
 
 (globalThis as any).StorageEvent ??= class StorageEvent {};
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const nuvioProfiles = read("../src/lib/nuvio/nuvio-profiles.ts");
-const nuvioSync = read("../src/lib/nuvio/nuvio-sync.ts");
-const nuvioPlayback = read("../src/lib/nuvio/nuvio-playback.ts");
 const editorView = read("../src/components/profile-picker/editor-view.tsx");
 
 const nuvioSnapshotFetch = (
@@ -46,48 +52,26 @@ const nuvioSnapshotFetch = (
   };
 };
 
-test("nuvio-sync exports shared account-scoped cache key helpers", () => {
-  assert.match(
-    nuvioSync,
-    /export function getWatchProgressKey\(slot:\s*number,\s*accountId\?: string\): string/,
-    "must export getWatchProgressKey",
-  );
-  assert.match(
-    nuvioSync,
-    /export function getWatchedItemsKey\(slot:\s*number,\s*accountId\?: string\): string/,
-    "must export getWatchedItemsKey",
-  );
-  assert.match(
-    nuvioSync,
-    /export function getDismissedNextUpStorageKey\s*\(/,
-    "must export getDismissedNextUpStorageKey",
-  );
-  assert.match(
-    nuvioSync,
-    /export function getNuvioAddonsCacheKey\(slot\?: number,\s*accountId\?: string\): string/,
-    "must export getNuvioAddonsCacheKey",
-  );
-  assert.match(
-    nuvioSync,
-    /export function getPendingSyncKey\(slot:\s*number,\s*accountId:\s*string\): string/,
-    "must export getPendingSyncKey",
-  );
-});
-
-test("nuvio-playback exports getPlaybackItemsKey", () => {
-  assert.match(
-    nuvioPlayback,
-    /export function getPlaybackItemsKey\(slot:\s*number,\s*accountId\?: string\): string/,
-    "must export getPlaybackItemsKey",
-  );
-});
-
-test("nuvio-profiles exports getPinCacheKey supporting account-scoping", () => {
-  assert.match(
-    nuvioProfiles,
-    /export function getPinCacheKey\(profileIndex:\s*number,\s*accountId\?: string \| null\): string/,
-    "must export getPinCacheKey with optional accountId",
-  );
+test("profile caches isolate accounts, slots and data kinds", () => {
+  const keys = new Set<string>();
+  for (const keyFor of [
+    getDismissedNextUpStorageKey,
+    getNuvioAddonsCacheKey,
+    getPendingSyncKey,
+    getWatchProgressKey,
+    getWatchedItemsKey,
+    getPlaybackItemsKey,
+    getPinCacheKey,
+  ]) {
+    for (const account of ["one", "two"]) {
+      for (const slot of [1, 2]) {
+        const key = keyFor(slot, account);
+        assert.equal(keyFor(slot, account), key);
+        assert.ok(!keys.has(key), `cache key reused by ${keyFor.name} for ${account}/${slot}`);
+        keys.add(key);
+      }
+    }
+  }
 });
 
 test("transferPrimaryNuvioProfile execution rejects if credentials unavailable", async () => {

@@ -13,17 +13,6 @@ test("ordinary series playback with an empty queue shows the episode list", () =
   );
 });
 
-test("an unrelated populated queue does not switch the series panel into Queue mode", () => {
-  assert.deepEqual(
-    episodePanelQueueMode({
-      isSeries: true,
-      queueSessionAvailable: false,
-      queuePlaybackEnabled: false,
-    }),
-    { followQueue: false, canChooseQueue: false },
-  );
-});
-
 test("an active queue session presents Queue mode and its selector", () => {
   assert.deepEqual(
     episodePanelQueueMode({

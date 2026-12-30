@@ -10,6 +10,7 @@ import {
 import { fetchDiscoveredUsers } from "@/lib/social/user-discovery";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProfileThemePicker } from "@/views/profile/profile-theme-picker";
+import { DEFAULT_PROFILE_THEME, withProfileTheme } from "@/lib/profile-theme";
 import type { ProfileSummary } from "@/views/profile/profile-types";
 
 test("match presets, custom profiles, member sorts and Refresh work together", async () => {
@@ -125,16 +126,18 @@ test("shuffle seed and combined sort order reach the API and unsupported servers
   );
 });
 
-test("profile theme settings no longer include a profile display or preview label", () => {
-  const markup = renderToStaticMarkup(
-    <ProfileThemePicker
-      summary={{ handle: "fixture", alias: "Fixture" } as ProfileSummary}
-      onSaved={() => {}}
-    />,
-  );
-  assert.ok(!markup.includes('aria-label="Profile appearance"'));
-  assert.ok(!markup.includes("Live preview"));
-  assert.ok(!markup.includes("Hours watched"));
+test("the theme picker opens the color editor only for a saved custom palette", () => {
+  for (const palette of ["auto", "custom"] as const) {
+    const customCss = withProfileTheme("", { ...DEFAULT_PROFILE_THEME, palette });
+    const markup = renderToStaticMarkup(
+      <ProfileThemePicker
+        summary={{ handle: "fixture", alias: "Fixture", customCss } as ProfileSummary}
+        onSaved={() => {}}
+      />,
+    );
+    const editor = JSDOM.fragment(markup).querySelector('input[type="color"]');
+    assert.equal(!!editor, palette === "custom");
+  }
 });
 
 test("written-review direction is interactive only for a sole written-review sort", async () => {
