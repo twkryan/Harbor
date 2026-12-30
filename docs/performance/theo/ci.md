@@ -1,6 +1,6 @@
 # CI Win
 
-Code Quality, 2026-12-27. The fork had no previous completed runs in the 30-day window. One manual dispatch supplies a baseline, so these are scenarios, not monthly usage or bills. No optimized dispatch has been measured yet.
+Two manual runs on the fork measured a drop in wait from 34m 17s to 13m 46s. All Node and native jobs passed in both runs. Frontend stopped on the same 44 formatting issues. See [measured results](#measured-follow-up-on-the-fork) for runner use and limitations. The following 30-day projections predate the second run and use modeled volume because the fork had no completed runs in the preceding 30 days.
 
 ## Ranked changes
 
