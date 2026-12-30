@@ -1,11 +1,10 @@
 import { Loader2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/lib/i18n";
 import {
   acceptInvite,
   declineInvite,
-  refreshPartyInvites,
   startPartyInvitePolling,
   subscribePartyInvitesOpen,
   usePartyInvites,
@@ -99,18 +98,18 @@ export function PartyInviteCenter() {
 
   useEffect(() => subscribePartyInvitesOpen(() => setOpen(true)), []);
 
-  // One poller for the whole app. It is the only thing that discovers an invitation
-  // arriving while nothing else is open, and it stops with the component.
-  useEffect(() => startPartyInvitePolling(), []);
-
-  useEffect(() => {
+  // Set loading before the first paint so an unopened list never flashes as empty.
+  useLayoutEffect(() => {
     if (!open) return;
-    void refreshPartyInvites();
+    const stopPolling = startPartyInvitePolling();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      stopPolling();
+      window.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
   if (!open) return null;

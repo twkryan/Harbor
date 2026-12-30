@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { currentAuthor, subscribeAuthor } from "@/lib/theme-auth";
 import { emitTogetherInvite } from "@/lib/together/invite";
+import { isPageVisible, onPageVisibleChange } from "@/lib/visibility";
 import {
   acceptPartyInvite,
   declinePartyInvite,
@@ -8,9 +9,6 @@ import {
   type PartyInvite,
   type PartyInviteList,
 } from "./party-invites";
-
-// Pending watch-party invitations, kept in one place so the bell, the launcher and
-// the party UI cannot disagree about what is outstanding.
 
 export type PartyInviteState = {
   authed: boolean;
@@ -93,7 +91,6 @@ export function refreshPartyInvites(): Promise<void> {
 
 /** Opens the invitations panel. Nothing else in the app needs to know how it is shown. */
 export function openPartyInvites(): void {
-  void refreshPartyInvites();
   for (const fn of openListeners) fn();
 }
 
@@ -130,26 +127,42 @@ export function acceptInvite(id: string): Promise<PartyInvite | null> {
   });
 }
 
+// The bell discovers invitations through its own feed, even when this panel is closed.
 export function startPartyInvitePolling(): () => void {
   if (stopPolling) return stopPolling;
-  const timer = setInterval(() => {
-    void refreshPartyInvites();
-  }, POLL_MS);
-  void refreshPartyInvites();
-  stopPolling = () => {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const pause = () => {
     clearInterval(timer);
+    timer = undefined;
+    // A suspended request must neither block a fresh list nor restore expired invitations.
+    inFlight = null;
+    setState({ pending: [], recent: [], loading: false, error: null });
+  };
+  const syncVisibility = () => {
+    if (!isPageVisible()) return pause();
+    if (timer !== undefined) return;
+    void refreshPartyInvites();
+    timer = setInterval(() => void refreshPartyInvites(), POLL_MS);
+  };
+  const unsubscribe = onPageVisibleChange(syncVisibility);
+  stopPolling = () => {
+    unsubscribe();
+    pause();
     stopPolling = null;
   };
+  syncVisibility();
   return stopPolling;
 }
 
 let account = currentAuthor()?.id;
 subscribeAuthor(() => {
   const now = currentAuthor()?.id;
+  // Explicit refreshes outside the panel also follow an account switch.
+  const replaceRequest = now !== account && !!inFlight;
   if (now !== account) {
     inFlight = null;
     setState({ authed: !!now, pending: [], recent: [], loading: false, error: null });
   }
   account = now;
-  if (now) void refreshPartyInvites();
+  if (now && (stopPolling ? isPageVisible() : replaceRequest)) void refreshPartyInvites();
 });
