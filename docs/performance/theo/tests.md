@@ -33,7 +33,7 @@ Windows, Node 24.18.0, serial fresh processes, three runs per file. Measure elap
 
 ## Decision ledger
 
-The unit of review is a test declaration in the original tree. **Keep** every declaration outside the exceptions below, including generated cases, helper tests and negative assertions about live behavior. This is a conservative default after screening, not a claim that every remaining test has caught a bug. At file level the decisions are 2,164 keep, 16 trim and 1 delete. Use the original line numbers below with `git show 439aa935e:tests/<file>`. A trimmed case is replaced or moved into a hook. Deletions retain distinct production assertions in their file unless the entire file only tested its own imitation.
+The unit of review is a test declaration in the original tree. **Keep** every declaration outside the exceptions below, including generated cases, helper tests and negative assertions about live behavior. This is a conservative default after screening, not a claim that every remaining test has caught a bug. At file level the decisions are 2,160 unchanged, 16 trimmed, 4 strengthened and 1 deleted. Use the original line numbers below with `git show 439aa935e:tests/<file>`. A trimmed case is replaced or moved into a hook. Deletions retain distinct production assertions in their file unless the entire file only tested its own imitation.
 
 | Original test file                     | Case lines                                 | Decision    | Evidence                                                                                                                                                                                              |
 | -------------------------------------- | ------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,12 +60,20 @@ Screening included a search for identical multiline test bodies. Eight pairs sha
 
 ## Focused results
 
-The patch replaces 47 top-level declarations with three and moves one teardown out of the count, a net reduction of 44 including the teardown. The suite now has 2,180 entry files. All three replacements failed under isolated mutations (constant watch-progress cache key, always choosing the first season, and disabled custom editor) and passed with the actual modules.
+After review, the diff removes 49 top-level declarations and adds nine, including renamed cases, a net reduction of 40. Cleanup moved into an after hook. The suite now has 2,180 entry files. All three replacements failed under isolated mutations (constant watch-progress cache key, always choosing the first season, and disabled custom editor) and passed with the actual modules.
 
 | File                          | Cases before / after | Baseline median ms | Patched median ms | Difference ms |
 | ----------------------------- | -------------------: | -----------------: | ----------------: | ------------: |
 | cw-remote-completion.test.ts  |              62 / 56 |           10,074.1 |           8,860.2 |      −1,213.9 |
-| keybind-stats-overlay.test.ts |              22 / 13 |            1,664.3 |           1,608.6 |         −55.7 |
+| keybind-stats-overlay.test.ts |              22 / 13 |            1,664.3 |           1,880.3 |         −55.7 |
 | discovery-controls.test.tsx   |                6 / 6 |            2,032.7 |           2,047.3 |         +14.6 |
 
-All 75 retained cases in this sample passed in each patched run. The small changes in the latter two files may be noise. No workflow, loader or product code changed here.
+All 75 retained cases in this sample passed in each patched run. The statistics file now runs the actual overview formatter instead of reproducing its selection logic. Its median rose to 2,698.1 ms with the DOM harness. Separating module evaluation from JSDOM reduced that to 1,880.3 ms, still above the original baseline. No workflow, loader or product code changed here.
+
+## Review follow-up
+
+- Trim the copied video-output selection at original line 61 of `keybind-stats-overlay.test.ts`. Feed mpv input, filtered output and target properties into the actual overview. Check that an SDR target suppresses the HDR peak and a PQ target displays it.
+- Exercise the actual manga poster button with and without a ring. Keep the deleted checks for removed preview wording, the Home add-on rail and the manga spotlight out of the suite.
+- In `nuvio-profile-transfer.test.ts`, exercise the current coordinate-keyed pending record alongside the legacy array wrapper and verify that a third profile survives a swap. In `ebook-local-details.test.ts`, check JPEG data URLs at 750,000 and 750,001 characters separately from PNG rejection.
+- Strengthen four previously unchanged files. Check saved advisory expansion across remounts in `detail-content-advisory-interaction.test.tsx`, profile names and outgoing alias writes in `public-page-of-each-person.test.tsx`, native and tracker pills with millisecond offsets in `title-logo-places.test.tsx`, and OLED changes, repeated settings and macOS reset in `windows-hdr.test.ts`. The bridge uses a simulated platform.
+- Eleven focused review cases passed, including the existing TV logo case. No product code changed. Some source checks remain. In particular, the removed test-local copies never exercised the actual cross-show Trakt filter, Nuvio anime pool selection, Windows native flip setting or stats polling races. This work does not establish coverage of those paths.
